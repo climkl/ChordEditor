@@ -21,7 +21,7 @@ class EditorToolbar(QWidget):
         controls.setContentsMargins(12, 7, 12, 7)
         controls.setSpacing(12)
         groups = (("Document", ("save", "save_as")), ("History", ("undo", "redo")),
-                  ("Insert", ("section",)), ("Transpose", ()), ("Key", ()), ("Font", ()),
+                  ("Transpose", ()), ("Key", ()), ("Font", ()),
                   ("Source", ()), ("Export", ("export",)))
         self.buttons = {}
         for number, (label, names) in enumerate(groups):

@@ -14,6 +14,8 @@ from chord_editor.ui.editor_session import EditorSession
 from chord_editor.ui.icons import toolbar_icon
 from chord_editor.ui.start_page import StartPage
 from chord_editor.ui.session_tabs import SessionTabs
+from chord_editor.ui.navigation_guard import NavigationClickGuard
+from chord_editor.ui.help_dialog import HelpDialog
 
 
 class MainWindow(QMainWindow):
@@ -52,8 +54,18 @@ class MainWindow(QMainWindow):
         self.session_tabs.tabBarClicked.connect(self.activate_session)
         self.session_tabs.tabCloseRequested.connect(self.close_session)
         row.addWidget(self.session_tabs, 1)
+        self.help_button = QToolButton()
+        self.help_button.setObjectName('helpButton')
+        self.help_button.setText('?')
+        self.help_button.setFixedSize(36, 36)
+        self.help_button.setToolTip('Feature guide (F1)')
+        self.help_button.setAccessibleName('Help and feature guide')
+        self.help_button.clicked.connect(self.show_help)
+        row.addWidget(self.help_button)
+        self.help_dialog = None
         layout.addWidget(navigation)
         self.pages = QStackedWidget()
+        self.navigation_guard = NavigationClickGuard(self.pages)
         self.start_page = StartPage()
         self.pages.addWidget(self.start_page)
         layout.addWidget(self.pages, 1)
@@ -63,6 +75,7 @@ class MainWindow(QMainWindow):
         self.start_page.new_requested.connect(self.new_song)
         self.start_page.recent_requested.connect(lambda filename: self.open_song(path=Path(filename)))
         for label, shortcut, callback in (
+            ('Feature guide', QKeySequence('F1'), self.show_help),
             ('New song', QKeySequence.StandardKey.New, self.new_song),
             ('Home', QKeySequence('Alt+Home'), self.return_to_start),
             ('Open song', QKeySequence.StandardKey.Open, self.open_song),
@@ -80,6 +93,13 @@ class MainWindow(QMainWindow):
         self.refresh_recents()
         self.return_to_start()
 
+    def show_help(self):
+        if self.help_dialog is None:
+            self.help_dialog = HelpDialog(self)
+        self.help_dialog.show()
+        self.help_dialog.raise_()
+        self.help_dialog.activateWindow()
+
     def sessions(self):
         return [self.session_tabs.tabData(index) for index in range(self.session_tabs.count())]
 
@@ -93,7 +113,10 @@ class MainWindow(QMainWindow):
             getattr(session, method)(**kwargs)
 
     def return_to_start(self):
+        if self.pages.currentWidget() is not self.start_page:
+            self.navigation_guard.start()
         self.pages.setCurrentWidget(self.start_page)
+        self.start_page.reset_selection()
         self.home_button.setChecked(True)
         self.setWindowTitle('ChordEditor — Home')
 
@@ -103,6 +126,8 @@ class MainWindow(QMainWindow):
         session = self.session_tabs.tabData(index)
         if session is None:
             return
+        if self.pages.currentWidget() is self.start_page:
+            self.navigation_guard.start()
         self.pages.setCurrentWidget(session)
         self.home_button.setChecked(False)
         self.update_session_title(session)

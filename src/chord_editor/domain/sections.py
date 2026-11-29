@@ -78,3 +78,19 @@ def section_blocks(song: Song) -> list[SectionBlock]:
             current.rows.append((index, line))
             current.insert_index = index + 1
     return blocks
+
+
+def insert_section(song: Song, index: int, name: str = "New section") -> None:
+    """Insert at a section boundary while keeping existing lyrics in their section."""
+    name = name.strip()
+    if not name or any(char in name for char in "{}\n\r"):
+        raise ValueError("Enter a section name.")
+    block = next((item for item in section_blocks(song)
+                  if (item.header_index if item.header_index is not None else item.rows[0][0]) == index), None)
+    if index != len(song.lines) and block is None:
+        raise ValueError("Choose a boundary between sections.")
+    records = [Directive(f"{{comment: {name}}}"), LyricLine()]
+    if block is not None and block.header_index is None:
+        # A new heading would otherwise absorb the following unheaded lyrics.
+        records.append(Directive(f"{{comment: {block.name}}}"))
+    song.lines[index:index] = records

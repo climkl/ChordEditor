@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QStyle, QStyleOptionTab, QTabBar
 
 
 class SessionTabs(QTabBar):
-    padding = 14
+    padding = 10
     gap = 10
 
     def tabSizeHint(self, index):

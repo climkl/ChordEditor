@@ -21,13 +21,20 @@ Python 3.11 or newer is required. On macOS use `.venv/bin/python` instead.
 
 ## Try the prototype
 
+- Click the **?** button at the top right on Home or in the editor (or press
+  **F1**) for the offline feature guide. Search or browse eight topics with
+  simple explanations and illustrated examples, including chord placement,
+  rearranging songs, source editing, shortcuts, and PDF export. Close the guide
+  or press Escape to return to your current page.
 - The app starts with **Open existing file** (ChordPro) and **Import text document**
   (`.txt` / `.docx`). A smaller **start a blank song** option is also available.
 - Opening a ChordPro file keeps its chords and metadata. Importing text creates
   a new unsaved song in its own tab, using the detected title or filename. Saving creates a
   ChordPro file and leaves the original text or Word document untouched.
 - Home shows the installed app version at the bottom. The app has no persistent
-  status bar; brief action feedback appears as toasts.
+  status bar; brief action feedback appears as toasts. Returning Home clears the
+  recent-file selection. A brief click guard on Home/editor transitions prevents
+  double-clicks carrying through to the newly shown page.
 - The Home icon returns to the landing page without closing song tabs.
   Select a song tab to resume it, drag tabs to reorder them, or
   close a tab with its ×. Reopening the same file selects its existing tab.
@@ -47,8 +54,9 @@ Python 3.11 or newer is required. On macOS use `.venv/bin/python` instead.
   Song content is left aligned. Click a header to
   rename it (suggestions include Verse and Chorus), or edit the song title directly.
 - Edit a lyric line; click in the small lane above a character to add a chord.
-  Hover over a line without chords to reveal a small **add chord** target above
-  the lyrics, aligned with the highlighted character.
+  Hover above the lyrics to highlight the character where a chord will attach.
+  A small unboxed **+** appears above the target character on hover. Chord lanes
+  reserve a fixed height, so hovering, editing, and dragging do not shift lyrics.
   Moving across the lane highlights the exact lyric character where clicking
   will anchor the chord, without changing the text selection. Lines with chords
   keep their chord lane visible. Hovering an existing chord highlights its saved
@@ -58,27 +66,34 @@ Python 3.11 or newer is required. On macOS use `.venv/bin/python` instead.
   between rows; click it to insert at that position. The first row in each section
   also supports insertion above it. Only one **+** appears at a time, at the
   position nearest the pointer. Hovering the lyrics does not reveal insert controls.
-  Right-click a lyric row for **Remove line**.
-  Only the targeted lyric text highlights before the menu opens. Right-click a section
-  header, divider, or background for **Remove section**; the entire section
-  highlights first. Section removal includes its header, lyrics, chords, and
-  matching closing directive. Both removal actions support undo.
-  The row menu replaces the standard text context menu. Use keyboard shortcuts
-  for cut/copy/paste. There is no three-dot menu or bottom add-line button.
+  Hover a lyric row to reveal a **−** at its right edge, or hover a section to
+  reveal **−** beside its header. The buttons have **Remove line** and
+  **Remove section** tooltips. Hovering the line remove button highlights the
+  entire targeted row, including its chords, until the pointer leaves the button.
+  Hovering the section remove button highlights its whole section. Both highlights
+  have balanced padding and do not shift content.
+  Each removes its own row or section, including
+  chords and matching section closing directives. Both support undo.
+  Controls reserve their space so hovering does not shift content. Right-click
+  menus are disabled; use keyboard shortcuts for cut/copy/paste.
 - Click an anchor or existing chord to edit directly in a compact inline field.
-  Enter or clicking away commits; Escape cancels. Clear an existing symbol to
+  The field sizes itself to fit the chord symbol. Enter or clicking away commits;
+  Escape cancels. Clear an existing symbol to
   remove it. Saving/exporting also commits an active chord draft.
 - Hold a chord briefly to move it to another character, including on a different
   lyric line. A ghost chord label follows the pointer. The destination character
-  highlights, and empty lanes show a small
-  drop target. Release to place; Escape or dropping outside a lyric row cancels.
+  highlights. Release to place; Escape or dropping outside a lyric row cancels.
   Chord moves support undo and keep the chord symbol unchanged.
-- Add section headings using the toolbar. Each row's hover **+** inserts inside
+- Icon-only **Add section** controls with tooltips appear before, between,
+  and after sections. Click one to insert at that boundary; the new heading is
+  selected for immediate naming. Insertion supports Undo and keeps existing
+  lyrics and chords in their original sections.
+  Each row's hover **+** inserts inside
   its section. Empty sections
   have a hover **+** to insert their first lyric line.
-- Editor controls include save/save-as, undo/redo, add section, source view, and
+- Editor controls include save/save-as, undo/redo, source view, and
   Preview / Export icons with hover tooltips. Tooltips appear only on toolbar
-  controls. Transpose uses minus/plus buttons;
+  controls and the hover removal buttons. Transpose uses minus/plus buttons;
   each click moves the chords and displayed key by one semitone and can be undone.
   When Key is set, accidental spelling follows the destination key signature:
   transposing into F uses Bb, and into G uses F#, regardless of direction. Chord
@@ -167,13 +182,16 @@ ChordEditor/
       editor_session.py    One song's views, saving, history, and dirty state
       editor_toolbar.py    Grouped icon controls with tooltips
       lyric_line.py        Editable lyrics and clickable chord lane
-      lyric_row.py         Hover insertion and right-click line removal
+      lyric_row.py         Hover insertion and line removal
+      hover_actions.py     Hover minus buttons with stable layout spacing
+      navigation_guard.py  Brief click protection during Home/editor transitions
       chord_button.py      Click-to-edit and hold-to-drag chord interaction
       song_sheet.py        Compact section cards, title and header editing
+      section_divider.py   Section boundary insertion and hold-to-drag controls
       start_page.py        Opening choices before entering the editor
       theme.py             Shared light palette and widget colors
       icons.py             Qt-drawn toolbar icons
-      icon_choice.py       Exclusive icon controls with tooltips
+      icon_choice.py       Exclusive icon controls with accessible names
       step_slider.py       Shared minus/slider/plus control
       transpose_control.py Semitone down/up buttons
       fonts.py             Private registration of bundled fonts

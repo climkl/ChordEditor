@@ -3,9 +3,9 @@
 from uuid import uuid4
 
 from PySide6.QtCore import QPoint, QRect, QTimer, Qt, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QCompleter, QFrame, QHBoxLayout, QLabel, QMenu,
+    QCompleter, QFrame, QHBoxLayout, QLabel,
     QRubberBand, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
 
@@ -17,11 +17,13 @@ from chord_editor.ui.sheet_drag import read_move, start_move
 from chord_editor.ui.lyric_row import LyricRow
 from chord_editor.ui.section_divider import SectionDivider
 from chord_editor.ui.fonts import font_family
+from chord_editor.ui.hover_actions import HoverFrame
 
 
 class SongSheet(QWidget):
     changed = Signal()
     structure_changed = Signal()
+    section_insert_requested = Signal(int)
     undo_requested = Signal()
     redo_requested = Signal()
 
@@ -39,8 +41,6 @@ class SongSheet(QWidget):
         self.reorder_timer.setSingleShot(True)
         self.reorder_timer.timeout.connect(self.structure_changed.emit)
         self.selection: set[int] = set()
-        self.selected_section = None
-        self.context_line = None
         self.moving_chord = None
         self.chord_target = None
         self.chord_pointer = QPoint()
@@ -57,7 +57,11 @@ class SongSheet(QWidget):
         self.line_rows = {}
         self.section_cards = []
         self.section_dividers = {}
+        self.section_insertions = []
         self.moving_section = None
+        self.section_escape = QShortcut(QKeySequence("Escape"), self)
+        self.section_escape.setEnabled(False)
+        self.section_escape.activated.connect(self.cancel_active_section_drag)
         self.section_pointer = QPoint()
         self.section_scroll_timer = QTimer(self)
         self.section_scroll_timer.setInterval(35)
@@ -79,7 +83,7 @@ class SongSheet(QWidget):
         content.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         layout = QVBoxLayout(content)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(16)
+        layout.setSpacing(8)
         title = AnchoredTextEdit(self.song_title())
         title.setObjectName("songTitle")
         title.setPlaceholderText("Song title")
@@ -92,19 +96,22 @@ class SongSheet(QWidget):
             if block.header_index is None and all(isinstance(row, LyricLine) and not row.text and not row.chords
                                                   for _, row in block.rows):
                 continue
+            boundary_index = block.header_index if block.header_index is not None else block.rows[0][0]
+            divider = SectionDivider(block.name if block.header_index is not None else None)
+            divider.insert_requested.connect(lambda pos=boundary_index: self.section_insert_requested.emit(pos))
+            self.section_insertions.append((boundary_index, divider))
             if block.header_index is not None:
-                divider = SectionDivider(block.name)
                 self.section_dividers[block.header_index] = divider
                 divider.drag_started.connect(lambda point, pos=block.header_index: self.begin_section_drag(pos, point))
                 divider.drag_moved.connect(self.update_section_drag)
                 divider.drag_finished.connect(self.finish_section_drag)
                 divider.drag_cancelled.connect(self.cancel_section_drag)
-                layout.addWidget(divider)
-            card = QFrame()
+            layout.addWidget(divider)
+            card = HoverFrame("Remove section")
             card.setObjectName("sectionCard")
             self.section_cards.append((block, card))
             card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(16, 10, 16, 10)
+            card_layout.setContentsMargins(16, 8, 16, 8)
             card_layout.setSpacing(2)
             header_row = QHBoxLayout()
             header = AnchoredTextEdit(block.name)
@@ -121,13 +128,10 @@ class SongSheet(QWidget):
             label = QLabel(f"{count} {'line' if count == 1 else 'lines'}")
             label.setObjectName("lineCount")
             header_row.addWidget(label)
+            header_row.addWidget(card.remove_button)
+            card.remove_button.clicked.connect(lambda checked=False, item=block: self.remove_block(item))
             card_layout.addLayout(header_row)
-            if block.header_index is not None:
-                for target in (card, header, self.section_dividers[block.header_index]):
-                    target.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-                    target.customContextMenuRequested.connect(
-                        lambda point, widget=target, item=block:
-                        self.show_section_menu(item.header_index, item.name, widget, point))
+            card.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
             first_line_index = next((index for index, line in block.rows if isinstance(line, LyricLine)), None)
             for index, line in block.rows:
                 if isinstance(line, LyricLine):
@@ -144,8 +148,7 @@ class SongSheet(QWidget):
                     self.connect_history(widget)
                     row_frame.add_requested.connect(lambda pos=index: self.insert_line(pos + 1))
                     row_frame.add_above_requested.connect(lambda pos=index: self.insert_line(pos))
-                    row_frame.select_requested.connect(lambda pos=index: self.select_line(pos))
-                    row_frame.remove_requested.connect(lambda pos=index: self.remove_selected_line(pos))
+                    row_frame.remove_requested.connect(lambda pos=index: self.remove_line(pos))
                     card_layout.addWidget(row_frame)
                 else:
                     label = QLabel(line.source)
@@ -157,6 +160,10 @@ class SongSheet(QWidget):
                 empty.add_requested.connect(lambda pos=block.insert_index: self.insert_line(pos))
                 card_layout.addWidget(empty)
             layout.addWidget(card)
+        self.end_divider = SectionDivider()
+        self.end_divider.insert_requested.connect(lambda: self.section_insert_requested.emit(len(self.song.lines)))
+        self.section_insertions.append((len(self.song.lines), self.end_divider))
+        layout.addWidget(self.end_divider)
         if not section_blocks(song):
             layout.addWidget(QLabel("Add a section to start writing your song."))
         content_row = QHBoxLayout()
@@ -169,44 +176,23 @@ class SongSheet(QWidget):
     def row_rect(self, widget):
         return QRect(widget.mapTo(self, QPoint()), widget.size())
 
-    def select_line(self, index):
-        self.selected_section = None
-        self.context_line = index
-        self.selection = {index}
-        self.update_selection()
-        self.update_section_selection()
+    def commit_chord_edits(self):
+        for row in self.line_rows.values():
+            row.lyric.lane.finish_edit(True)
 
-    def update_section_selection(self):
-        for block, card in self.section_cards:
-            card.setProperty("section_selected", block.header_index is not None and block.header_index == self.selected_section)
-            card.style().unpolish(card)
-            card.style().polish(card)
-            card.update()
-
-    def show_section_menu(self, index, name, widget, point):
-        self.selection.clear()
-        self.context_line = None
-        self.selected_section = index
-        self.update_selection()
-        self.update_section_selection()
-        menu = QMenu(self)
-        menu.addAction(f'Remove section "{name}"', lambda: self.remove_selected_section(index))
-        menu.aboutToHide.connect(menu.deleteLater)
-        self.section_menu = menu
-        menu.popup(widget.mapToGlobal(point))
-
-    def remove_selected_line(self, index):
-        if index in self.selection:
-            self.remove_line(index)
-
-    def remove_selected_section(self, index):
-        if self.selected_section == index:
-            remove_section(self.song, index)
-            self.changed.emit()
-            self.structure_changed.emit()
+    def remove_block(self, block):
+        self.commit_chord_edits()
+        if block.header_index is not None:
+            remove_section(self.song, block.header_index)
+        else:
+            for index, _ in reversed(block.rows):
+                self.song.lines.pop(index)
+        self.changed.emit()
+        self.structure_changed.emit()
 
     def begin_section_drag(self, index, global_point):
         self.moving_section = index
+        self.section_escape.setEnabled(True)
         for block, card in self.section_cards:
             card.setProperty("moving", block.header_index == index)
             card.style().unpolish(card)
@@ -218,8 +204,12 @@ class SongSheet(QWidget):
         if self.moving_section is None:
             return
         self.section_pointer = global_point
-        _, y = self.drop_position(self.mapFromGlobal(global_point), "section")
-        self.drop_indicator.setGeometry(30, y - 1, min(880, self.width() - 60), 3)
+        target, y = self.drop_position(self.mapFromGlobal(global_point), "section")
+        if target == self.moving_section:
+            self.drop_indicator.hide()
+            return
+        inset = SectionDivider.insert_width + 8
+        self.drop_indicator.setGeometry(30 + inset, y - 1, min(880, self.width() - 60) - inset, 3)
         self.drop_indicator.show()
         self.drop_indicator.raise_()
 
@@ -236,7 +226,12 @@ class SongSheet(QWidget):
                 bar.setValue(bar.value() + delta)
                 self.update_section_drag(self.section_pointer)
 
+    def cancel_active_section_drag(self):
+        if self.moving_section is not None:
+            self.section_dividers[self.moving_section].cancel_drag()
+
     def cancel_section_drag(self):
+        self.section_escape.setEnabled(False)
         self.section_scroll_timer.stop()
         self.moving_section = None
         self.drop_indicator.hide()
@@ -256,20 +251,13 @@ class SongSheet(QWidget):
 
     def update_selection(self):
         for index, row in self.line_rows.items():
-            contextual = index == self.context_line
-            row.setProperty("selected", index in self.selection and not contextual)
-            row.setProperty("context_target", contextual)
-            row.lyric.editor.context_target = contextual
-            row.lyric.editor.update()
+            row.setProperty("selected", index in self.selection)
             row.style().unpolish(row)
             row.style().polish(row)
             row.update()
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
-            self.selected_section = None
-            self.context_line = None
-            self.update_section_selection()
             self.selection_origin = event.position().toPoint()
             self.selection_base = self.selection.copy() if event.modifiers() & Qt.KeyboardModifier.ControlModifier else set()
             self.selection = self.selection_base.copy()
@@ -297,9 +285,6 @@ class SongSheet(QWidget):
         super().mouseReleaseEvent(event)
 
     def drag_lines(self, index, handle):
-        self.selected_section = None
-        self.context_line = None
-        self.update_section_selection()
         if index not in self.selection:
             self.selection = {index}
         self.update_selection()
@@ -313,9 +298,7 @@ class SongSheet(QWidget):
         self.chord_ghost.show()
         self.chord_ghost.raise_()
         self.selection.clear()
-        self.context_line = self.selected_section = None
         self.update_selection()
-        self.update_section_selection()
         self.chord_scroll_timer.start()
         self.update_chord_drag(global_point)
 
@@ -377,7 +360,7 @@ class SongSheet(QWidget):
             boundaries = [(index, self.row_rect(divider).center().y())
                           for index, divider in self.section_dividers.items()]
             if self.section_cards:
-                boundaries.append((len(self.song.lines), self.row_rect(self.section_cards[-1][1]).bottom() + 4))
+                boundaries.append((len(self.song.lines), self.row_rect(self.end_divider).center().y()))
             return min(boundaries, key=lambda item: abs(point.y() - item[1])) if boundaries else (len(self.song.lines), point.y())
         for block, card in self.section_cards:
             card_rect = self.row_rect(card)
@@ -487,6 +470,7 @@ class SongSheet(QWidget):
         self.structure_changed.emit()
 
     def remove_line(self, index):
+        self.commit_chord_edits()
         self.song.lines.pop(index)
         self.changed.emit()
         self.structure_changed.emit()

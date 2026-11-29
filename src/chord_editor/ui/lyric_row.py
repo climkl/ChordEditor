@@ -1,9 +1,10 @@
-"""Hover insertion and right-click removal around an editable lyric row."""
+"""Hover insertion and removal around an editable lyric row."""
 
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QToolButton
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QToolButton
 
 from chord_editor.ui.icons import toolbar_icon
+from chord_editor.ui.hover_actions import HoverFrame
 from chord_editor.ui.lyric_line import LyricLineWidget
 from chord_editor.ui.sheet_drag import DragHandle
 
@@ -30,20 +31,19 @@ class InsertionGutter(QFrame):
         super().leaveEvent(event)
 
 
-class LyricRow(QFrame):
+class LyricRow(HoverFrame):
     add_requested = Signal()
     add_above_requested = Signal()
     remove_requested = Signal()
-    select_requested = Signal()
 
     def __init__(self, line=None, *, first=False):
-        super().__init__()
+        super().__init__("Remove line" if line is not None else None)
         self.first = first
         self.insert_above = False
         self.setObjectName("lyricRow")
         self.setProperty("selected", False)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 14 if first else 0, 0, 10 if line is not None else 0)
+        layout.setContentsMargins(8, 10 if line is not None else 0, 8, 10 if line is not None else 0)
         layout.setSpacing(4)
         self.gutter = InsertionGutter(self)
         self.gutter.hovered.connect(self.show_insert_controls)
@@ -67,9 +67,10 @@ class LyricRow(QFrame):
             self.handle = DragHandle("Drag to move this line or all selected lines")
             layout.addWidget(self.handle, alignment=Qt.AlignmentFlag.AlignBottom)
             layout.addWidget(self.lyric, 1)
+            self.remove_button.clicked.connect(self.remove_requested.emit)
+            layout.addWidget(self.remove_button, alignment=Qt.AlignmentFlag.AlignBottom)
             for widget in (self, self.handle, self.lyric.editor, self.lyric.lane):
-                widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-                widget.customContextMenuRequested.connect(lambda pos, target=widget: self.show_remove_menu(target, pos))
+                widget.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         else:
             placeholder = QLabel("Add the first lyric line")
             placeholder.setObjectName("sheetHint")
@@ -98,14 +99,6 @@ class LyricRow(QFrame):
             self.add_above_requested.emit()
         else:
             self.add_requested.emit()
-
-    def show_remove_menu(self, widget, position):
-        self.select_requested.emit()
-        menu = QMenu(self)
-        menu.addAction("Remove line", self.remove_requested.emit)
-        menu.aboutToHide.connect(menu.deleteLater)
-        self.remove_menu = menu
-        menu.popup(widget.mapToGlobal(position))
 
     def show_insert_controls(self, hovered):
         self.add_button.setVisible(hovered)

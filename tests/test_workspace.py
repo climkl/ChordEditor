@@ -66,6 +66,35 @@ class WorkspaceTests(unittest.TestCase):
         self.assertTrue(session.source_toggle.isChecked())
         self.assertTrue(session.dirty)
 
+    def test_returning_home_clears_recent_file_selection_and_focus(self):
+        home = self.window.start_page
+        home.set_recent_files(["song.cho"])
+        home.recent_list.setCurrentRow(0)
+        self.window.load_document("[G]Song")
+        self.window.home_button.click()
+        self.assertEqual(home.recent_list.currentRow(), -1)
+        self.assertFalse(home.recent_list.selectedItems())
+        self.assertFalse(home.recent_list.hasFocus())
+
+    def test_navigation_ignores_followup_clicks_until_short_delay_expires(self):
+        self.window.show()
+        self.window.activateWindow()
+        session = self.window.load_document("[G]First")
+        self.app.processEvents()
+        source = session.source_toggle
+        QTest.mouseClick(source, Qt.MouseButton.LeftButton)
+        self.assertFalse(source.isChecked())
+        QTest.qWait(self.app.doubleClickInterval() + 30)
+        QTest.mouseClick(source, Qt.MouseButton.LeftButton)
+        self.assertTrue(source.isChecked())
+        self.window.home_button.click()
+        count = self.window.session_tabs.count()
+        QTest.mouseClick(self.window.start_page.new_button, Qt.MouseButton.LeftButton)
+        self.assertEqual(self.window.session_tabs.count(), count)
+        QTest.qWait(self.app.doubleClickInterval() + 30)
+        QTest.mouseClick(self.window.start_page.new_button, Qt.MouseButton.LeftButton)
+        self.assertEqual(self.window.session_tabs.count(), count + 1)
+
     def test_import_opens_new_tab_and_keeps_dirty_existing_song(self):
         first = self.window.load_document("[G]First")
         first.add_line()

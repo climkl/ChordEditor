@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt
-from PySide6.QtGui import QContextMenuEvent, QDragEnterEvent, QDropEvent
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt
+from PySide6.QtGui import QEnterEvent, QContextMenuEvent, QDragEnterEvent, QDropEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QLineEdit, QFrame
 
@@ -177,13 +177,39 @@ class EditorTests(unittest.TestCase):
         QTest.mouseMove(row.editor, QPoint(30, 12))
         QTest.qWait(180)
         self.assertGreater(row.lane.get_reveal(), 0.9)
-        self.assertEqual(row.lane.height(), 24)
+        self.assertEqual(row.lane.height(), 29)
         QTest.mouseClick(row.lane, Qt.MouseButton.LeftButton, pos=QPoint(row.editor.anchor_x(0), 10))
         QTest.keyClicks(row.lane.inline_editor, "D")
         QTest.keyClick(row.lane.inline_editor, Qt.Key.Key_Return)
         self.assertEqual(chordpro.dumps(self.window.song), "{comment: Verse 1}\n[D]Sing together")
         self.assertEqual(row.lane.get_reveal(), 0.0)
         self.assertTrue(self.window.dirty)
+
+    def test_chord_hover_edit_and_drop_preview_keep_lyric_positions_fixed(self):
+        self.window.load_document("{comment: Verse}\nSing together\nAnother line\n[G]Last line")
+        self.window.show()
+        self.app.processEvents()
+        sheet = self.window.scroll.widget()
+        rows = [row.lyric for row in sheet.line_rows.values()]
+        def positions():
+            return [row.editor.mapTo(sheet, QPoint()).y() for row in rows]
+        original = positions()
+        for row in rows:
+            QTest.mouseMove(row.lane, QPoint(row.editor.anchor_x(2), 12))
+            QTest.qWait(180)
+            self.assertEqual(positions(), original)
+        row = rows[0]
+        row.lane.edit_chord(None, 2)
+        self.app.processEvents()
+        self.assertEqual(positions(), original)
+        row.lane.finish_edit(False)
+        row.lane.show_drop_anchor(3)
+        self.app.processEvents()
+        self.assertEqual(positions(), original)
+        row.lane.show_drop_anchor(None)
+        QTest.mouseMove(self.window, QPoint(2, 2))
+        QTest.qWait(180)
+        self.assertEqual(positions(), original)
 
     def test_box_selection_then_reordering_and_undo_keep_chords(self):
         self.window.load_document("{comment: Verse}\n[G]First\n[D]Second\nThird")
@@ -332,22 +358,47 @@ class EditorTests(unittest.TestCase):
         self.window.undo()
         self.assertEqual(chordpro.dumps(self.window.song), "{comment: Verse}\n[G]First\n[D]Second")
 
-    def test_right_click_menu_replaces_native_menu_with_remove_line(self):
-        self.window.load_document("{comment: Verse}\n[G]First\n[D]Second")
+    def test_line_hover_minus_removes_only_its_line_and_supports_undo(self):
+        original = "{comment: Verse}\n[G]First\n[D]Second"
+        self.window.load_document(original)
         self.window.show()
+        self.window.activateWindow()
         self.app.processEvents()
-        row = self.window.scroll.widget().line_rows[1]
-        editor = row.lyric.editor
-        event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, QPoint(10, 10), editor.mapToGlobal(QPoint(10, 10)))
-        self.app.sendEvent(editor, event)
-        self.assertEqual([action.text() for action in row.remove_menu.actions()], ["Remove line"])
-        self.assertEqual(self.window.scroll.widget().selection, {1})
-        self.assertFalse(row.property("selected"))
-        self.assertTrue(row.lyric.editor.context_target)
-        row.remove_menu.actions()[0].trigger()
+        sheet = self.window.scroll.widget()
+        row = sheet.line_rows[1]
+        # Send hover transitions directly: offscreen cursor state survives other windows.
+        self.app.sendEvent(row, QEvent(QEvent.Type.Leave))
+        self.assertTrue(row.remove_button.isHidden())
+        width = row.lyric.editor.width()
+        self.app.sendEvent(row, QEnterEvent(QPointF(10, 10), QPointF(10, 10),
+                                             QPointF(row.mapToGlobal(QPoint(10, 10)))))
+        self.app.processEvents()
+        self.assertTrue(row.remove_button.isVisible())
+        self.assertEqual(row.remove_button.toolTip(), "Remove line")
+        self.assertEqual(row.lyric.editor.width(), width)
+        self.assertEqual(row.lyric.editor.contextMenuPolicy(), Qt.ContextMenuPolicy.NoContextMenu)
+        event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, QPoint(10, 10),
+                                  row.lyric.editor.mapToGlobal(QPoint(10, 10)))
+        self.app.sendEvent(row.lyric.editor, event)
+        self.assertFalse(hasattr(row, "remove_menu"))
+        sheet.selection = {2}
+        sheet.update_selection()
+        self.app.sendEvent(row.remove_button, QEnterEvent(QPointF(5, 5), QPointF(5, 5),
+                                                        QPointF(row.remove_button.mapToGlobal(QPoint(5, 5)))))
+        self.assertTrue(row.property("remove_hover"))
+        self.assertFalse(sheet.line_rows[2].property("remove_hover"))
+        self.assertEqual(sheet.selection, {2})
+        self.app.sendEvent(row.remove_button, QEvent(QEvent.Type.Leave))
+        self.assertFalse(row.property("remove_hover"))
+        self.assertTrue(sheet.line_rows[2].property("selected"))
+        self.app.sendEvent(row.remove_button, QEnterEvent(QPointF(5, 5), QPointF(5, 5),
+                                                        QPointF(row.remove_button.mapToGlobal(QPoint(5, 5)))))
+        self.app.sendEvent(row, QEvent(QEvent.Type.Leave))
+        self.assertFalse(row.property("remove_hover"))
+        row.remove_button.click()
         self.assertEqual(chordpro.dumps(self.window.song), "{comment: Verse}\n[D]Second")
         self.window.undo()
-        self.assertEqual(chordpro.dumps(self.window.song), "{comment: Verse}\n[G]First\n[D]Second")
+        self.assertEqual(chordpro.dumps(self.window.song), original)
 
     def test_empty_section_hover_control_can_add_first_line(self):
         self.window.load_document("{comment: Chorus}")
@@ -418,24 +469,97 @@ class EditorTests(unittest.TestCase):
         self.window.undo()
         self.assertEqual(self.window.toolbar.font_selector.currentText(), "System default")
 
-    def test_section_removal_highlights_target_and_is_undoable(self):
+    def test_section_hover_minus_removes_whole_section_and_is_undoable(self):
         original = "{title: Test}\n{key: G}\n{start_of_verse: Verse 1}\n[G]First[D]line\n{end_of_verse}\n{comment: Chorus}\n[C]Again"
         self.window.load_document(original)
         self.window.show()
         self.app.processEvents()
         sheet = self.window.scroll.widget()
-        sheet.select_line(3)
-        header = sheet.findChildren(QLineEdit, "sectionHeader")[0]
-        event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, QPoint(10, 10), header.mapToGlobal(QPoint(10, 10)))
-        self.app.sendEvent(header, event)
-        self.assertEqual(sheet.selected_section, 2)
-        self.assertFalse(sheet.selection)
-        self.assertTrue(sheet.section_cards[0][1].property("section_selected"))
-        self.assertFalse(sheet.line_rows[3].property("selected"))
-        self.assertIn("Verse 1", sheet.section_menu.actions()[0].text())
-        sheet.section_menu.actions()[0].trigger()
+        card = sheet.section_cards[0][1]
+        self.app.sendEvent(card, QEvent(QEvent.Type.Leave))
+        self.assertTrue(card.remove_button.isHidden())
+        header = card.findChild(QLineEdit, "sectionHeader")
+        width = header.width()
+        self.app.sendEvent(card, QEnterEvent(QPointF(10, 10), QPointF(10, 10),
+                                              QPointF(card.mapToGlobal(QPoint(10, 10)))))
+        self.app.processEvents()
+        self.assertTrue(card.remove_button.isVisible())
+        self.assertEqual(card.remove_button.toolTip(), "Remove section")
+        self.assertEqual(header.width(), width)
+        self.assertEqual(header.contextMenuPolicy(), Qt.ContextMenuPolicy.NoContextMenu)
+        positions = [row.lyric.editor.mapTo(sheet, QPoint()) for row in sheet.line_rows.values()]
+        self.app.sendEvent(card.remove_button, QEnterEvent(QPointF(5, 5), QPointF(5, 5),
+                                                         QPointF(card.remove_button.mapToGlobal(QPoint(5, 5)))))
+        self.assertTrue(card.property("remove_hover"))
+        self.assertFalse(sheet.section_cards[1][1].property("remove_hover"))
+        self.assertEqual([row.lyric.editor.mapTo(sheet, QPoint()) for row in sheet.line_rows.values()], positions)
+        self.app.sendEvent(card.remove_button, QEvent(QEvent.Type.Leave))
+        self.assertFalse(card.property("remove_hover"))
+        self.app.sendEvent(card.remove_button, QEnterEvent(QPointF(5, 5), QPointF(5, 5),
+                                                         QPointF(card.remove_button.mapToGlobal(QPoint(5, 5)))))
+        self.app.sendEvent(card, QEvent(QEvent.Type.Leave))
+        self.assertFalse(card.property("remove_hover"))
+        card.remove_button.click()
         self.assertEqual(chordpro.dumps(self.window.song), "{title: Test}\n{key: G}\n{comment: Chorus}\n[C]Again")
         self.window.undo()
+        self.assertEqual(chordpro.dumps(self.window.song), original)
+
+    def test_unheaded_section_can_be_removed_without_removing_song_metadata(self):
+        original = "{title: Test}\n{key: G}\n[G]First\n{comment: Chorus}\n[C]Again"
+        self.window.load_document(original)
+        self.window.scroll.widget().section_cards[0][1].remove_button.click()
+        self.assertEqual(chordpro.dumps(self.window.song), "{title: Test}\n{key: G}\n{comment: Chorus}\n[C]Again")
+        self.window.undo()
+        self.assertEqual(chordpro.dumps(self.window.song), original)
+
+    def test_remove_button_commits_chord_draft_on_other_line(self):
+        self.window.load_document("[G]First\n[D]Second")
+        self.window.show()
+        self.app.processEvents()
+        sheet = self.window.scroll.widget()
+        lane = sheet.line_rows[0].lyric.lane
+        lane.edit_chord(lane.line.chords[0])
+        lane.inline_editor.setText("Cm7")
+        sheet.line_rows[1].remove_button.click()
+        self.assertEqual(chordpro.dumps(self.window.song), "[Cm7]First")
+        self.window.undo()
+        self.assertEqual(chordpro.dumps(self.window.song), "[Cm7]First\n[D]Second")
+
+    def test_chord_field_grows_to_fit_its_text(self):
+        self.window.load_document("[G]Sing")
+        self.window.show()
+        self.app.processEvents()
+        lane = self.window.findChild(LyricLineWidget).lane
+        lane.edit_chord(lane.line.chords[0])
+        field = lane.inline_editor
+        self.assertLess(field.width(), 60)
+        original_width = field.width()
+        field.setText("Cmaj7/G#")
+        self.assertGreater(field.width(), original_width)
+        self.assertGreaterEqual(field.width(), field.fontMetrics().horizontalAdvance(field.text()) + 12)
+        field.setText("D")
+        self.assertEqual(field.width(), original_width)
+        lane.finish_edit(False)
+
+    def test_section_drag_escape_cancels_even_when_lyric_has_focus(self):
+        original = "{comment: Verse}\n[G]First\n{comment: Chorus}\n[D]Again"
+        self.window.load_document(original)
+        self.window.show()
+        self.window.activateWindow()
+        self.app.processEvents()
+        sheet = self.window.scroll.widget()
+        divider = sheet.section_dividers[2]
+        QTest.mousePress(divider, Qt.MouseButton.LeftButton)
+        QTest.qWait(350)
+        self.assertTrue(divider.dragging)
+        self.assertTrue(sheet.drop_indicator.isHidden())
+        editor = sheet.line_rows[1].lyric.editor
+        editor.setFocus()
+        QTest.keyClick(editor, Qt.Key.Key_Escape)
+        self.assertFalse(divider.dragging)
+        self.assertIsNone(sheet.moving_section)
+        self.assertFalse(sheet.section_escape.isEnabled())
+        QTest.mouseRelease(divider, Qt.MouseButton.LeftButton)
         self.assertEqual(chordpro.dumps(self.window.song), original)
 
     def test_export_preferences_are_kept_when_returning_to_editor(self):
@@ -636,3 +760,47 @@ class EditorTests(unittest.TestCase):
         self.assertFalse(button.isEnabled())
         self.assertEqual(button.accessibleName(), "Enharmonic: natural")
         self.assertEqual(button.toolTip(), "Enharmonic")
+
+    def test_section_boundary_buttons_insert_before_between_after_and_undo(self):
+        original = "{title: Test}\n{comment: Verse}\n[G]First\n{comment: Chorus}\n[D]Again"
+        for position in range(3):
+            with self.subTest(position=position):
+                self.window.load_document(original)
+                self.window.show()
+                self.app.processEvents()
+                sheet = self.window.scroll.widget()
+                self.assertEqual(len(sheet.section_insertions), 3)
+                index, divider = sheet.section_insertions[position]
+                before = list(self.window.song.lines)
+                divider.insert_button.click()
+                self.assertEqual(self.window.song.lines[:index] + self.window.song.lines[index + 2:], before)
+                self.assertEqual(self.window.song.lines[index].source, "{comment: New section}")
+                page = self.window.scroll.widget()
+                self.assertEqual(len(page.section_insertions), 4)
+                header = next(card.findChild(QLineEdit, "sectionHeader") for block, card in page.section_cards
+                              if block.header_index == index)
+                self.assertEqual(header.selectedText(), "New section")
+                QTest.keyClicks(header, "Bridge")
+                QTest.keyClick(header, Qt.Key.Key_Return)
+                self.assertEqual(self.window.song.lines[index].source, "{comment: Bridge}")
+                self.window.undo()
+                self.window.undo()
+                self.assertEqual(chordpro.dumps(self.window.song), original)
+
+    def test_section_boundary_insertion_commits_inline_chord_draft(self):
+        self.window.load_document("{comment: Verse}\n[G]Sing")
+        sheet = self.window.scroll.widget()
+        lane = sheet.line_rows[1].lyric.lane
+        lane.edit_chord(lane.line.chords[0])
+        lane.inline_editor.setText("Cm7")
+        sheet.end_divider.insert_button.click()
+        self.assertEqual(chordpro.dumps(self.window.song), "{comment: Verse}\n[Cm7]Sing\n{comment: New section}\n")
+        self.window.undo()
+        self.assertEqual(chordpro.dumps(self.window.song), "{comment: Verse}\n[Cm7]Sing")
+
+    def test_empty_song_has_a_section_insertion_control(self):
+        self.window.load_document("{title: Empty}")
+        sheet = self.window.scroll.widget()
+        self.assertEqual(len(sheet.section_insertions), 1)
+        sheet.end_divider.insert_button.click()
+        self.assertEqual(chordpro.dumps(self.window.song), "{title: Empty}\n{comment: New section}\n")

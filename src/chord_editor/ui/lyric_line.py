@@ -35,7 +35,6 @@ class AnchoredTextEdit(QLineEdit):
         super().__init__(text)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         self.anchor_preview: int | None = None
-        self.context_target = False
 
     def set_anchor_preview(self, offset):
         self.anchor_preview = offset
@@ -82,17 +81,6 @@ class AnchoredTextEdit(QLineEdit):
 
     def paintEvent(self, event):
         super().paintEvent(event)
-        if self.anchor_preview is None and not self.context_target:
-            return
-        if self.context_target:
-            painter = QPainter(self)
-            painter.setPen(Qt.PenStyle.NoPen)
-            color = QColor("#49ae7b")
-            color.setAlpha(40)
-            painter.setBrush(color)
-            painter.drawRoundedRect(QRectF(self.anchor_x(0) - 2, 2,
-                                          self.fontMetrics().horizontalAdvance(self.text()) + 8, self.height() - 4), 3, 3)
-            painter.end()
         if self.anchor_preview is None:
             return
         span = self.preview_span(self.anchor_preview)
@@ -143,6 +131,7 @@ class ChordLane(QWidget):
         self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setMouseTracking(True)
+        self.setFixedHeight(29)
         self.refresh()
 
     def get_reveal(self):
@@ -150,7 +139,6 @@ class ChordLane(QWidget):
 
     def set_reveal(self, value):
         self._reveal = value
-        self.setFixedHeight(29 if self.line.chords else 5 + round(19 * value))
         self.update()
 
     reveal = Property(float, get_reveal, set_reveal)
@@ -161,7 +149,6 @@ class ChordLane(QWidget):
             self.editor.set_anchor_preview(None)
         self.animation.stop()
         if self._editing:
-            self.setFixedHeight(24)
             return
         if self.line.chords:
             self.set_reveal(0.0)
@@ -183,25 +170,20 @@ class ChordLane(QWidget):
                     painter.drawLine(button.geometry().center().x(), button.geometry().bottom() + 1,
                                      self.editor.anchor_x(span[0]), self.height() - 1)
                 painter.end()
-        if self._editing or self.line.chords or self._reveal <= 0.01:
-            return
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setOpacity(self._reveal)
-        width = min(74, self.width() - 6)
-        anchor = self.editor.anchor_preview
-        x = self.editor.anchor_x(anchor if anchor is not None else 0)
-        x = max(3, min(x, self.width() - width - 3))
-        frame = QRectF(x, self.height() - 20, width, 18)
-        painter.setPen(QPen(QColor("#98b8ac"), 1, Qt.PenStyle.DashLine))
-        painter.setBrush(QColor("#f2f8f5"))
-        painter.drawRoundedRect(frame, 4, 4)
-        painter.setPen(QColor("#356b55"))
-        font = painter.font()
-        font.setPixelSize(11)
-        painter.setFont(font)
-        painter.drawText(frame.adjusted(7, 0, -7, 0), Qt.AlignmentFlag.AlignVCenter,
-                         "drop chord" if self._drop_anchor is not None else "add chord")
+
+        if not self.line.chords and not self._editing and self._reveal > 0.01:
+            offset = self.editor.anchor_preview
+            span = self.editor.preview_span(offset if offset is not None else 0)
+            x = self.editor.anchor_x(span[0] if span else 0) + 5
+            x = max(5, min(x, self.width() - 5))
+            painter = QPainter(self)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setOpacity(self._reveal)
+            painter.setPen(QPen(QColor("#438d6a"), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            y = self.height() - 13
+            painter.drawLine(x - 4, y, x + 4, y)
+            painter.drawLine(x, y - 4, x, y + 4)
+
 
     def refresh(self):
         self.editor.ensurePolished()
@@ -251,6 +233,7 @@ class ChordLane(QWidget):
             return
         anchor = self._hover_chord.offset if self._hover_chord is not None else self.anchor_at(x)
         self.editor.set_anchor_preview(anchor)
+        self.update()
 
     def edit_chord(self, chord: Chord | None, offset: int = 0):
         if self._editing:
@@ -260,23 +243,32 @@ class ChordLane(QWidget):
         self._edited_offset = chord.offset if chord else offset
         self.editor.set_anchor_preview(self._edited_offset)
         self.animation.stop()
-        self.setFixedHeight(24)
         field = InlineChordEdit(chord.symbol if chord else "", self)
         field.setObjectName("inlineChordEditor")
         field.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         field.setValidator(QRegularExpressionValidator(QRegularExpression(r"[^\[\]{}\r\n]*"), field))
         field.setPlaceholderText("Chord")
         field.setAccessibleName("Chord symbol")
-        x = max(0, min(self.editor.anchor_x(self._edited_offset), self.width() - 90))
-        field.setGeometry(x, 0, 90, 24)
         field.accepted.connect(lambda: self.finish_edit(True))
         field.cancelled.connect(lambda: self.finish_edit(False))
         self.inline_editor = field
+        field.ensurePolished()
+        field.textChanged.connect(self.position_inline_editor)
+        self.position_inline_editor()
         field.show()
         field.raise_()
         field.setFocus(Qt.FocusReason.MouseFocusReason)
         field.selectAll()
         self.update()
+
+    def position_inline_editor(self):
+        field = self.inline_editor
+        if field is None:
+            return
+        width = min(self.width(), 240, max(32, field.fontMetrics().horizontalAdvance(
+            field.text() or field.placeholderText()) + 18))
+        x = max(0, min(self.editor.anchor_x(self._edited_offset), self.width() - width))
+        field.setGeometry(x, 0, width, 24)
 
     def finish_edit(self, commit):
         if not self._editing:

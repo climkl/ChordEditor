@@ -1,7 +1,7 @@
 import unittest
 
 from chord_editor.domain.document import Directive, LyricLine
-from chord_editor.domain.sections import detect_heading, section_blocks
+from chord_editor.domain.sections import detect_heading, insert_section, section_blocks
 from chord_editor.services import chordpro
 from chord_editor.services.text_import import analyze_lyrics
 
@@ -35,3 +35,32 @@ class SectionTests(unittest.TestCase):
         self.assertEqual([block.name for block in blocks], ["Verse 1", "Chorus"])
         song.lines.insert(blocks[0].insert_index, LyricLine("New lyric"))
         self.assertIn("New lyric\n{end_of_verse}", chordpro.dumps(song))
+
+    def test_insert_sections_at_each_boundary_preserves_existing_records(self):
+        original = "{title: Test}\n{key: G}\n{start_of_verse: Verse}\n[G]First\n{end_of_verse}\n{comment: Chorus}\n[C]Again"
+        for index in (2, 5, 7):
+            with self.subTest(index=index):
+                song = chordpro.loads(original)
+                before = list(song.lines)
+                insert_section(song, index, "Bridge")
+                self.assertEqual(song.lines[:index] + song.lines[index + 2:], before)
+                self.assertEqual(song.lines[index:index + 2], [Directive("{comment: Bridge}"), LyricLine()])
+                self.assertEqual(chordpro.loads(chordpro.dumps(song)), song)
+
+    def test_insert_before_unheaded_lyrics_keeps_them_in_their_own_section(self):
+        song = chordpro.loads("{title: Test}\n[G]First\n[D]Second")
+        first, second = song.lines[1:]
+        insert_section(song, 1)
+        blocks = section_blocks(song)
+        self.assertEqual([block.name for block in blocks], ["New section", "Lyrics"])
+        self.assertEqual([line for _, line in blocks[1].rows], [first, second])
+        self.assertEqual(len(blocks[0].rows), 1)
+
+    def test_insert_section_rejects_midsection_positions_and_invalid_names(self):
+        original = "{comment: Verse}\nFirst\nSecond"
+        for index, name in ((2, "Bridge"), (-1, "Bridge"), (0, ""), (0, "Bad}name")):
+            with self.subTest(index=index, name=name):
+                song = chordpro.loads(original)
+                with self.assertRaises(ValueError):
+                    insert_section(song, index, name)
+                self.assertEqual(chordpro.dumps(song), original)

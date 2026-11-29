@@ -57,6 +57,11 @@ class StartPage(QWidget):
         self.version_label.setStyleSheet("color: #667085; font-size: 12px;")
         layout.addWidget(self.version_label, alignment=Qt.AlignmentFlag.AlignHCenter)
 
+    def reset_selection(self):
+        self.recent_list.clearSelection()
+        self.recent_list.setCurrentRow(-1)
+        self.setFocus(Qt.FocusReason.OtherFocusReason)
+
     def set_recent_files(self, paths):
         self.recent_list.clear()
         for filename in paths:

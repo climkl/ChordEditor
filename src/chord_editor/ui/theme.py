@@ -39,6 +39,9 @@ def apply_theme(app: QApplication) -> None:
     app.setPalette(palette)
     app.setStyleSheet("""
         QWidget#workspaceNavigation { background: #e9eeeb; border-bottom: 1px solid #d1dbd5; }
+        QToolButton#helpButton { color: #145b48; background: #ffffff; border: 1px solid #b6dbca; border-radius: 18px; font-size: 21px; font-weight: bold; }
+        QToolButton#helpButton:hover { background: #d7ebe1; }
+        QToolButton#helpButton:focus { border: 2px solid #145b48; }
         QTabBar#sessionTabs::tab { color: #47564d; background: #e9eeeb; height: 34px; padding: 0 12px; margin: 0; min-width: 120px; max-width: 220px; border: 1px solid transparent; border-radius: 5px; }
         QTabBar#sessionTabs::tab:selected { color: #145b48; background: #ffffff; }
         QTabBar#sessionTabs::tab:hover { background: #f6faf8; }
@@ -59,7 +62,6 @@ def apply_theme(app: QApplication) -> None:
         QToolButton#sliderStep:disabled { color: #aab3ad; }
         QLabel#toast { color: #ffffff; background: #243c30; border-radius: 8px; padding: 11px 18px; font-size: 13px; }
         QLineEdit#inlineChordEditor { color: #145b48; background: #ffffff; border: 1px solid #438d6a; border-radius: 4px; padding: 1px 5px; font-weight: bold; }
-        QFrame#lyricRow[context_target="true"] QPushButton#chord { background: #cce8d9; border-color: #548369; }
         QLabel#sliderValue { color: #47564d; font-size: 11px; }
         QSlider#stepSlider { padding: 0 9px; }
         QSlider#stepSlider::groove:horizontal { height: 6px; background: #c7d0cb; border-radius: 3px; }
@@ -68,7 +70,6 @@ def apply_theme(app: QApplication) -> None:
         QToolButton#editorTool { background: transparent; border: 1px solid transparent; border-radius: 5px; }
         QToolButton#editorTool:hover { background: #edf7f2; border-color: #b6dbca; }
         QToolButton#editorTool:pressed { background: #d7ebe1; }
-        QToolButton#editorTool:focus { border-color: #145b48; }
         QListWidget#recentSongs { color: #182230; background: #ffffff; border: 1px solid #dce3df; border-radius: 5px; }
         QListWidget#recentSongs::item { padding: 5px 10px; }
         QListWidget#recentSongs::item:selected { color: #145b48; background: #e2f3eb; }
@@ -80,11 +81,13 @@ def apply_theme(app: QApplication) -> None:
         QScrollArea#paperPreview { background: #dfe5e1; border: 1px solid #cbd5ce; border-radius: 6px; }
         QMainWindow, QScrollArea { background: #f3f4f6; }
         QWidget#songPage { background: #f3f4f6; }
-        QFrame#sectionCard { background: transparent; border: 0; border-radius: 0; }
+        QFrame#sectionCard { background: transparent; border: 1px solid transparent; border-radius: 0; }
         QFrame#sectionCard[moving="true"] { background: #e5f1ea; border-radius: 5px; }
-        QFrame#sectionCard[section_selected="true"] { background: #e1f0e8; border: 1px solid #92b9a5; border-radius: 4px; }
+        QFrame#sectionCard[remove_hover="true"] { background: #fce8e6; border-color: #dba39d; border-radius: 4px; }
+        QFrame#sectionCard[remove_hover="true"] QFrame#lyricRow { background: transparent; border-color: transparent; }
         QFrame#lyricRow { background: transparent; border: 1px solid transparent; border-radius: 4px; }
         QFrame#lyricRow[selected="true"] { background: #e1f0e8; border-color: #92b9a5; }
+        QFrame#lyricRow[remove_hover="true"] { background: #fce8e6; border-color: #dba39d; }
         QToolButton#dragHandle { color: #a0afa5; background: transparent; border: 0; padding: 0; font-size: 17px; }
         QToolButton#dragHandle:hover { color: #145b48; background: #e2f3eb; border-radius: 3px; }
         QLineEdit#songTitle {
@@ -102,8 +105,17 @@ def apply_theme(app: QApplication) -> None:
         }
         QLineEdit#lyricText:hover { background: #f6f8f7; }
         QLineEdit#lyricText:focus { background: #f6faf8; border-color: #98b8ac; }
+        QFrame#lyricRow[remove_hover="true"] QLineEdit#lyricText { background: transparent; border-color: transparent; }
+        QFrame#sectionCard[remove_hover="true"] QLineEdit#lyricText,
+        QFrame#sectionCard[remove_hover="true"] QLineEdit#sectionHeader { background: transparent; border-color: transparent; }
         QLabel#sheetHint, QLabel#lineCount { color: #667085; font-size: 12px; }
         QLabel#sourceError { color: #963b32; background: #fff0ed; padding: 10px 16px; border-top: 1px solid #edc0b9; }
+        QToolButton#removeItem { background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 0; }
+        QToolButton#removeItem:hover { background: #fce8e6; border-color: #dba39d; }
+        QToolButton#removeItem:pressed { background: #f4d0cb; }
+        QToolButton#insertSection { color: #356b55; background: #f3f4f6; border: 1px solid transparent; border-radius: 4px; font-size: 11px; padding: 0 4px; }
+        QToolButton#insertSection:hover { background: #e2f3eb; border-color: #b6dbca; }
+        QToolButton#insertSection:pressed { background: #cce8d9; }
         QToolButton#insertLine { color: #145b48; background: #e2f3eb; border: 1px solid #b6dbca; border-radius: 4px; }
         QToolButton#insertLine:hover { background: #cce8d9; border-color: #548369; }
         QToolBar { spacing: 8px; padding: 10px; background: #ffffff; }

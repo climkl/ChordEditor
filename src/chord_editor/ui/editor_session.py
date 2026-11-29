@@ -5,10 +5,10 @@ from dataclasses import asdict
 
 from PySide6.QtCore import QSignalBlocker, Signal, QTimer, Qt
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import QFileDialog, QInputDialog, QLabel, QMessageBox, QPlainTextEdit, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QLabel, QMessageBox, QPlainTextEdit, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
 
 from chord_editor.domain.document import Directive, LyricLine, Song
-from chord_editor.domain.sections import directive_parts
+from chord_editor.domain.sections import directive_parts, insert_section
 from chord_editor.domain.metadata import normalize_key, set_song_key, song_key
 from chord_editor.domain.preferences import set_preference
 from chord_editor.domain.enharmonic import enharmonic_target, respell_song
@@ -88,7 +88,6 @@ class EditorSession(QWidget):
             ('save_as', 'Save song as… (Ctrl+Shift+S)', lambda: self.save_song(save_as=True), QKeySequence.StandardKey.SaveAs),
             ('undo', 'Undo (Ctrl+Z)', self.undo, QKeySequence.StandardKey.Undo),
             ('redo', 'Redo (Ctrl+Shift+Z)', self.redo, QKeySequence('Ctrl+Shift+Z')),
-            ('section', 'Add section', self.add_section, None),
             ('export', 'Preview / Export PDF', self.open_export_preview, None),
         ):
             action = QAction(label, self)
@@ -153,6 +152,7 @@ class EditorSession(QWidget):
         page = SongSheet(self.song)
         page.changed.connect(self.visual_changed)
         page.structure_changed.connect(self.render_song)
+        page.section_insert_requested.connect(self.insert_section_at)
         page.undo_requested.connect(self.undo)
         page.redo_requested.connect(self.redo)
         self.scroll.setWidget(page)
@@ -281,14 +281,19 @@ class EditorSession(QWidget):
             self.render_song()
             self.scroll.verticalScrollBar().setValue(self.scroll.verticalScrollBar().maximum())
 
-    def add_section(self):
+    def insert_section_at(self, index):
         if not self.prepare_visual_action():
             return
-        name, accepted = QInputDialog.getText(self, "Section", "Section name:", text="Verse 1")
-        if accepted and name.strip() and not any(c in name for c in "{}\n\r"):
-            self.song.lines.extend([Directive(f"{{comment: {name.strip()}}}"), LyricLine()])
-            self.record_change()
-            self.render_song()
+        insert_section(self.song, index)
+        self.record_change()
+        self.render_song()
+        for block, card in self.scroll.widget().section_cards:
+            if block.header_index == index:
+                header = card.findChild(QWidget, "sectionHeader")
+                self.scroll.ensureWidgetVisible(header)
+                header.setFocus(Qt.FocusReason.MouseFocusReason)
+                header.selectAll()
+                break
 
     def transpose_by(self, amount):
         if not self.prepare_visual_action():
