@@ -1,0 +1,225 @@
+"""Workspace navigation: Home, independent song tabs, opening and importing."""
+
+from pathlib import Path
+
+from PySide6.QtCore import QSettings, QSignalBlocker, QSize, Qt
+from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtWidgets import (
+    QFileDialog, QHBoxLayout, QMainWindow, QStackedWidget,
+    QTabBar, QToolButton, QVBoxLayout, QWidget, QMessageBox,
+)
+
+from chord_editor.services import chordpro, song_files, text_import
+from chord_editor.ui.editor_session import EditorSession
+from chord_editor.ui.icons import toolbar_icon
+from chord_editor.ui.start_page import StartPage
+from chord_editor.ui.session_tabs import SessionTabs
+
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.resize(1080, 760)
+        self.settings = QSettings()
+        root = QWidget()
+        layout = QVBoxLayout(root)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        navigation = QWidget()
+        navigation.setObjectName('workspaceNavigation')
+        row = QHBoxLayout(navigation)
+        row.setContentsMargins(8, 8, 8, 8)
+        row.setSpacing(8)
+        self.home_button = QToolButton()
+        self.home_button.setObjectName('homeButton')
+        self.home_button.setIcon(toolbar_icon('home'))
+        self.home_button.setIconSize(QSize(23, 23))
+        self.home_button.setFixedSize(36, 36)
+        self.home_button.setCheckable(True)
+        self.home_button.setToolTip('Home — open, import, or create a song')
+        self.home_button.setAccessibleName('Home')
+        self.home_button.clicked.connect(self.return_to_start)
+        row.addWidget(self.home_button)
+        self.session_tabs = SessionTabs()
+        self.session_tabs.setObjectName('sessionTabs')
+        self.session_tabs.setTabsClosable(True)
+        self.session_tabs.setMovable(True)
+        self.session_tabs.setExpanding(False)
+        self.session_tabs.setFixedHeight(36)
+        self.session_tabs.setDrawBase(False)
+        self.session_tabs.setElideMode(Qt.TextElideMode.ElideRight)
+        self.session_tabs.currentChanged.connect(self.activate_session)
+        self.session_tabs.tabBarClicked.connect(self.activate_session)
+        self.session_tabs.tabCloseRequested.connect(self.close_session)
+        row.addWidget(self.session_tabs, 1)
+        layout.addWidget(navigation)
+        self.pages = QStackedWidget()
+        self.start_page = StartPage()
+        self.pages.addWidget(self.start_page)
+        layout.addWidget(self.pages, 1)
+        self.setCentralWidget(root)
+        self.start_page.open_requested.connect(self.open_song)
+        self.start_page.import_requested.connect(self.import_text)
+        self.start_page.new_requested.connect(self.new_song)
+        self.start_page.recent_requested.connect(lambda filename: self.open_song(path=Path(filename)))
+        for label, shortcut, callback in (
+            ('New song', QKeySequence.StandardKey.New, self.new_song),
+            ('Home', QKeySequence('Alt+Home'), self.return_to_start),
+            ('Open song', QKeySequence.StandardKey.Open, self.open_song),
+            ('Close song', QKeySequence('Ctrl+W'), self.close_active_session),
+            ('Save song', QKeySequence.StandardKey.Save, lambda: self.run_active('save_song')),
+            ('Save song as', QKeySequence.StandardKey.SaveAs, lambda: self.run_active('save_song', save_as=True)),
+            ('Undo', QKeySequence.StandardKey.Undo, lambda: self.run_active('undo')),
+            ('Redo', QKeySequence('Ctrl+Shift+Z'), lambda: self.run_active('redo')),
+            ('Redo', QKeySequence('Ctrl+Y'), lambda: self.run_active('redo')),
+        ):
+            action = QAction(label, self)
+            action.setShortcut(shortcut)
+            action.triggered.connect(callback)
+            self.addAction(action)
+        self.refresh_recents()
+        self.return_to_start()
+
+    def sessions(self):
+        return [self.session_tabs.tabData(index) for index in range(self.session_tabs.count())]
+
+    def active_session(self):
+        page = self.pages.currentWidget()
+        return page if isinstance(page, EditorSession) else None
+
+    def run_active(self, method, **kwargs):
+        session = self.active_session()
+        if session:
+            getattr(session, method)(**kwargs)
+
+    def return_to_start(self):
+        self.pages.setCurrentWidget(self.start_page)
+        self.home_button.setChecked(True)
+        self.setWindowTitle('ChordEditor — Home')
+
+    def activate_session(self, index):
+        if index < 0:
+            return
+        session = self.session_tabs.tabData(index)
+        if session is None:
+            return
+        self.pages.setCurrentWidget(session)
+        self.home_button.setChecked(False)
+        self.update_session_title(session)
+
+    def update_session_title(self, session):
+        name = session.display_name()
+        label = ('* ' if session.dirty else '') + name
+        for index in range(self.session_tabs.count()):
+            if self.session_tabs.tabData(index) is session:
+                self.session_tabs.setTabText(index, label)
+                break
+        if self.active_session() is session:
+            self.setWindowTitle(f'{label} — ChordEditor')
+
+    def load_document(self, source, path=None, *, imported=False):
+        session = EditorSession(source, path, imported=imported)
+        # The workspace routes shortcuts even when focus is on the tab bar.
+        for action in session.editor_actions.values():
+            action.setShortcuts([])
+        session.title_changed.connect(lambda: self.update_session_title(session))
+        session.file_saved.connect(self.remember)
+        self.pages.addWidget(session)
+        with QSignalBlocker(self.session_tabs):
+            index = self.session_tabs.addTab(session.display_name())
+            close = QToolButton(self.session_tabs)
+            close.setObjectName("tabClose")
+            close.setIcon(toolbar_icon("close"))
+            close.setIconSize(QSize(13, 13))
+            close.setFixedSize(20, 20)
+            close.setAccessibleName("Close song")
+            close.clicked.connect(lambda checked=False, item=session: self.close_session(self.sessions().index(item)))
+            self.session_tabs.setTabButton(index, QTabBar.ButtonPosition.RightSide, close)
+            self.session_tabs.setTabData(index, session)
+            self.session_tabs.setCurrentIndex(index)
+        self.activate_session(index)
+        return session
+
+    def new_song(self):
+        return self.load_document('{title: Untitled song}\n{comment: Verse 1}\n', imported=True)
+
+    def open_song(self, checked=False, path=None):
+        if path is None:
+            filename, _ = QFileDialog.getOpenFileName(self, 'Open ChordPro file', '', 'ChordPro (*.cho *.chopro *.chordpro)')
+            if not filename:
+                return
+            path = Path(filename)
+        path = Path(path).resolve()
+        for index, session in enumerate(self.sessions()):
+            if session.path and session.path.resolve() == path:
+                self.session_tabs.setCurrentIndex(index)
+                self.activate_session(index)
+                return session
+        try:
+            session = self.load_document(song_files.read_song(path), path)
+            self.remember(path)
+            return session
+        except (OSError, UnicodeError, ValueError) as error:
+            QMessageBox.warning(self, 'Could not open song', str(error))
+
+    def import_text(self, checked=False, path=None):
+        if path is None:
+            filename, _ = QFileDialog.getOpenFileName(self, 'Import text document', '',
+                                                     'Text documents (*.txt *.docx);;Text (*.txt);;Word (*.docx)')
+            if not filename:
+                return
+            path = Path(filename)
+        try:
+            song = text_import.import_document(Path(path))
+            session = self.load_document(chordpro.dumps(song), imported=True)
+            return session
+        except (OSError, UnicodeError, ValueError) as error:
+            QMessageBox.warning(self, 'Could not import document', str(error))
+
+    def remember(self, path):
+        paths = self.settings.value('recent_files', [], type=list)
+        value = str(path.resolve())
+        self.settings.setValue('recent_files', [value] + [p for p in paths if p != value][:9])
+        self.refresh_recents()
+
+    def refresh_recents(self):
+        self.start_page.set_recent_files(self.settings.value('recent_files', [], type=list))
+
+    def close_active_session(self):
+        session = self.active_session()
+        if session:
+            self.close_session(self.session_tabs.currentIndex())
+
+    def close_session(self, index):
+        session = self.session_tabs.tabData(index)
+        if session is None:
+            return False
+        session.commit_inline_edits()
+        was_home = self.active_session() is None
+        # Bring the document into view for any save/error prompt.
+        if session.dirty:
+            self.session_tabs.setCurrentIndex(index)
+            self.activate_session(index)
+        if not session.confirm_discard():
+            return False
+        with QSignalBlocker(self.session_tabs):
+            self.session_tabs.removeTab(index)
+        self.pages.removeWidget(session)
+        session.deleteLater()
+        if was_home or not self.session_tabs.count():
+            self.return_to_start()
+        else:
+            self.activate_session(self.session_tabs.currentIndex())
+        return True
+
+    def closeEvent(self, event: QCloseEvent):
+        # Don't remove any tabs until all save/discard prompts are resolved.
+        for index, session in enumerate(self.sessions()):
+            session.commit_inline_edits()
+            if session.dirty:
+                self.session_tabs.setCurrentIndex(index)
+                self.activate_session(index)
+                if not session.confirm_discard():
+                    event.ignore()
+                    return
+        event.accept()

@@ -1,0 +1,206 @@
+"""Document isolation and unsaved-change handling across song tabs."""
+
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QCloseEvent
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+
+from chord_editor.services import chordpro
+from chord_editor.ui.main_window import MainWindow
+from chord_editor.ui.lyric_line import LyricLineWidget
+
+
+class WorkspaceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        cls.app.setOrganizationName("ChordEditorTests")
+        cls.app.setApplicationName("ChordEditorTests")
+
+    def setUp(self):
+        self.window = MainWindow()
+
+    def tearDown(self):
+        for session in self.window.sessions():
+            session.dirty = False
+        self.window.close()
+        self.window.deleteLater()
+
+    def test_startup_shows_home_without_a_document(self):
+        self.assertIs(self.window.pages.currentWidget(), self.window.start_page)
+        self.assertEqual(self.window.session_tabs.count(), 0)
+        self.assertTrue(self.window.home_button.isChecked())
+        from chord_editor import __version__
+        from PySide6.QtWidgets import QStatusBar
+        self.assertEqual(self.window.start_page.version_label.text(), f"Version {__version__}")
+        self.assertFalse(self.window.findChildren(QStatusBar))
+
+    def test_landing_buttons_show_distinct_pickers_and_cancel_leaves_home(self):
+        with patch.object(QFileDialog, "getOpenFileName", return_value=("", "")) as picker:
+            self.window.start_page.open_button.click()
+            self.assertIn("ChordPro", picker.call_args.args[1])
+            self.window.start_page.import_button.click()
+            self.assertIn("*.docx", picker.call_args.args[3])
+        self.assertIsNone(self.window.active_session())
+        self.assertEqual(self.window.session_tabs.count(), 0)
+
+    def test_home_preserves_incomplete_source_and_returns_to_same_tab(self):
+        session = self.window.load_document("[G]Sing")
+        session.source_toggle.click()
+        session.source.setPlainText("[Cm")
+        with patch.object(QMessageBox, "question") as prompt:
+            self.window.home_button.click()
+        prompt.assert_not_called()
+        self.assertIsNone(self.window.active_session())
+        self.window.session_tabs.tabBarClicked.emit(0)
+        self.assertIs(self.window.active_session(), session)
+        self.assertEqual(session.source.toPlainText(), "[Cm")
+        self.assertTrue(session.source_toggle.isChecked())
+        self.assertTrue(session.dirty)
+
+    def test_import_opens_new_tab_and_keeps_dirty_existing_song(self):
+        first = self.window.load_document("[G]First")
+        first.add_line()
+        before = chordpro.dumps(first.song)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "lyrics.txt"
+            path.write_text("Sing [loud]", encoding="utf-8")
+            second = self.window.import_text(path=path)
+            self.assertEqual(self.window.session_tabs.count(), 2)
+            self.assertEqual(chordpro.dumps(first.song), before)
+            self.assertTrue(first.dirty)
+            self.assertIs(self.window.active_session(), second)
+            self.assertIsNone(second.path)
+            self.assertTrue(second.dirty)
+            destination = Path(folder) / "song.cho"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(destination), "")), \
+                 patch.object(self.window, "remember"):
+                self.assertTrue(second.save_song())
+            self.assertEqual(path.read_text(encoding="utf-8"), "Sing [loud]")
+            self.assertEqual(chordpro.loads(destination.read_text(encoding="utf-8")).lines[1].text, "Sing [loud]")
+
+    def test_open_existing_file_activates_already_open_tab(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "song.cho"
+            path.write_text("[G]Song", encoding="utf-8")
+            with patch.object(self.window, "remember"):
+                first = self.window.open_song(path=path)
+                self.window.new_song()
+                again = self.window.open_song(path=path)
+            self.assertIs(first, again)
+            self.assertEqual(self.window.session_tabs.count(), 2)
+            self.assertIs(self.window.active_session(), first)
+
+    def test_sessions_keep_separate_undo_and_view_state(self):
+        first = self.window.load_document("[G]First")
+        first.song.lines[0].replace_text("Edited first")
+        first.visual_changed()
+        first.source_toggle.click()
+        second = self.window.load_document("[C]Second")
+        second.add_line()
+        second.undo()
+        self.assertEqual(chordpro.dumps(second.song), "[C]Second")
+        self.window.session_tabs.setCurrentIndex(0)
+        self.assertTrue(first.source_toggle.isChecked())
+        first.source_toggle.click()
+        first.undo()
+        self.assertEqual(chordpro.dumps(first.song), "[G]First")
+        self.assertEqual(chordpro.dumps(second.song), "[C]Second")
+
+    def test_close_button_targets_its_song_after_tabs_are_reordered(self):
+        from PySide6.QtWidgets import QTabBar
+        first = self.window.load_document("[G]First")
+        second = self.window.load_document("[C]Second")
+        close = self.window.session_tabs.tabButton(0, QTabBar.ButtonPosition.RightSide)
+        self.window.session_tabs.moveTab(0, 1)
+        close.click()
+        self.assertEqual(self.window.sessions(), [second])
+        self.assertNotIn(first, self.window.sessions())
+
+    def test_cancel_closing_dirty_tab_keeps_it_open(self):
+        first = self.window.new_song()
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Cancel):
+            self.assertFalse(self.window.close_session(0))
+        self.assertEqual(self.window.session_tabs.count(), 1)
+        self.assertIs(self.window.active_session(), first)
+
+    def test_discard_closing_last_tab_returns_home(self):
+        self.window.new_song()
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Discard):
+            self.assertTrue(self.window.close_session(0))
+        self.assertEqual(self.window.session_tabs.count(), 0)
+        self.assertIsNone(self.window.active_session())
+        self.assertTrue(self.window.home_button.isChecked())
+
+    def test_close_prompts_for_each_dirty_song_and_cancel_keeps_all_tabs(self):
+        self.window.new_song()
+        self.window.new_song()
+        event = QCloseEvent()
+        with patch.object(QMessageBox, "question", side_effect=[QMessageBox.StandardButton.Discard,
+                                                                 QMessageBox.StandardButton.Cancel]) as prompt:
+            self.window.closeEvent(event)
+        self.assertFalse(event.isAccepted())
+        self.assertEqual(prompt.call_count, 2)
+        self.assertEqual(self.window.session_tabs.count(), 2)
+
+    def test_reordering_tabs_preserves_document_mapping(self):
+        first = self.window.load_document("[G]First")
+        second = self.window.load_document("[C]Second")
+        self.window.session_tabs.moveTab(0, 1)
+        self.window.activate_session(0)
+        self.assertIs(self.window.active_session(), second)
+        self.window.close_session(0)
+        self.assertIs(self.window.active_session(), first)
+
+    def test_failed_import_preserves_current_song(self):
+        first = self.window.new_song()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "broken.docx"
+            path.write_text("broken", encoding="utf-8")
+            with patch.object(QMessageBox, "warning") as warning:
+                self.window.import_text(path=path)
+            warning.assert_called_once()
+        self.assertIs(self.window.active_session(), first)
+        self.assertEqual(self.window.session_tabs.count(), 1)
+
+    def test_save_shortcut_targets_only_visible_session(self):
+        with tempfile.TemporaryDirectory() as folder:
+            first_path, second_path = Path(folder) / "first.cho", Path(folder) / "second.cho"
+            first_path.write_text("First original", encoding="utf-8")
+            second_path.write_text("Second original", encoding="utf-8")
+            first = self.window.load_document("First edited", first_path)
+            first.mark_dirty()
+            second = self.window.load_document("Second edited", second_path)
+            second.mark_dirty()
+            self.window.show()
+            self.window.activateWindow()
+            editor = second.findChild(LyricLineWidget).editor
+            editor.setFocus()
+            self.app.processEvents()
+            with patch.object(self.window, "remember"):
+                QTest.keyClick(editor, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
+            self.assertEqual(first_path.read_text(encoding="utf-8"), "First original")
+            self.assertEqual(second_path.read_text(encoding="utf-8"), "Second edited")
+
+    def test_save_and_undo_shortcuts_work_with_tab_bar_focus(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "song.cho"
+            session = self.window.load_document("[G]Sing", path)
+            session.song.lines[0].replace_text("Sing together")
+            session.visual_changed()
+            self.window.show()
+            self.window.activateWindow()
+            self.window.session_tabs.setFocus()
+            self.app.processEvents()
+            QTest.keyClick(self.window.session_tabs, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
+            self.assertEqual(path.read_text(encoding="utf-8"), "[G]Sing together")
+            QTest.keyClick(self.window.session_tabs, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+            self.assertEqual(chordpro.dumps(session.song), "[G]Sing")

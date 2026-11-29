@@ -1,0 +1,267 @@
+"""One vector layout shared by export preview and PDF output."""
+
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import tempfile
+
+from PySide6.QtCore import QMarginsF, QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter
+
+from chord_editor.domain.document import Directive, LyricLine, Song
+from chord_editor.domain.metadata import song_key
+from chord_editor.domain.preferences import get_preference
+from chord_editor.domain.sections import directive_parts, section_blocks
+from chord_editor.ui.fonts import font_family
+
+
+@dataclass(frozen=True)
+class ExportOptions:
+    columns: int = 1
+    scale: int = 100
+    include_chords: bool = True
+    orientation: str = "portrait"
+
+    @classmethod
+    def for_song(cls, song):
+        saved = get_preference(song, "export", {})
+        if not isinstance(saved, dict):
+            return cls()
+        return cls(columns=saved.get("columns") if saved.get("columns") in (1, 2) else 1,
+                   scale=saved.get("scale") if type(saved.get("scale")) is int and 60 <= saved["scale"] <= 180 else 100,
+                   include_chords=saved.get("include_chords") if type(saved.get("include_chords")) is bool else True,
+                   orientation=saved.get("orientation") if saved.get("orientation") in ("portrait", "landscape") else "portrait")
+
+
+@dataclass
+class PrintRow:
+    text: str
+    kind: str
+    height: float
+    chords: list[tuple[float, str]]
+
+
+class PrintLayout:
+    width, height, margin, gutter = 595.0, 842.0, 38.0, 24.0
+
+    def __init__(self, song: Song, options: ExportOptions):
+        if options.columns not in (1, 2) or not 60 <= options.scale <= 180:
+            raise ValueError("Choose one or two columns and a scale between 60% and 180%.")
+        self.options = options
+        if options.orientation not in ("portrait", "landscape"):
+            raise ValueError("Choose portrait or landscape orientation.")
+        self.width, self.height = (842.0, 595.0) if options.orientation == "landscape" else (595.0, 842.0)
+        self.column_width = (self.width - self.margin * 2 - self.gutter * (options.columns - 1)) / options.columns
+        self.fonts = {}
+        family = font_family(song)
+        for kind, size, bold in (("lyric", 11, False), ("chord", 9, True), ("section", 11, True), ("title", 20, True), ("meta", 9, False)):
+            font = QFont(family)
+            font.setPixelSize(max(6, round(size * options.scale / 100)))
+            font.setBold(bold)
+            self.fonts[kind] = font
+        self.metrics = {name: QFontMetricsF(font) for name, font in self.fonts.items()}
+        self.title = "Untitled song"
+        for line in song.lines:
+            parts = directive_parts(line.source) if isinstance(line, Directive) else None
+            if parts and parts[0] in ("title", "t"):
+                self.title = parts[1] or self.title
+                break
+        self.key = song_key(song)
+        self.title_lines = self.wrap_text(self.title, self.width - self.margin * 2, "title")
+        self.body_top = self.margin + len(self.title_lines) * self.line_height("title") + (20 if self.key else 10) + 12
+        self.bottom = self.height - self.margin - 18
+        self.pages: list[list[tuple[float, float, PrintRow]]] = [[]]
+        self.paginate(song)
+
+    def line_height(self, kind):
+        return max(self.metrics[kind].height(), self.fonts[kind].pixelSize() * 1.2)
+
+    def wrap_text(self, text, width, kind="lyric"):
+        return [text[start:end] for start, end in self.text_ranges(text, width, kind)]
+
+    def text_ranges(self, text, width, kind="lyric"):
+        if not text:
+            return [(0, 0)]
+        metrics = self.metrics[kind]
+        ranges = []
+        start = 0
+        while start < len(text):
+            low, high = start + 1, len(text)
+            end = low
+            while low <= high:
+                mid = (low + high) // 2
+                if metrics.horizontalAdvance(text[start:mid]) <= width:
+                    end, low = mid, mid + 1
+                else:
+                    high = mid - 1
+            if end < len(text):
+                space = text.rfind(" ", start, end)
+                if space > start:
+                    end = space + 1
+            ranges.append((start, end))
+            start = end
+        return ranges
+
+    def lyric_rows(self, line: LyricLine):
+        rows = []
+        ranges = [(start, end, end == len(line.text)) for start, end in self.text_ranges(line.text, self.column_width)]
+        while ranges:
+            start, end, include_tail = ranges.pop(0)
+            anchors = {}
+            if self.options.include_chords:
+                for chord in line.chords:
+                    if start <= chord.offset < end or include_tail and chord.offset == end:
+                        anchors.setdefault(chord.offset, []).append(chord.symbol)
+            chords = []
+            right = 0.0
+            overflow = None
+            for offset, symbols in sorted(anchors.items()):
+                symbol = "  ".join(symbols)
+                x = max(right, self.metrics["lyric"].horizontalAdvance(line.text[start:offset]))
+                if x + self.metrics["chord"].horizontalAdvance(symbol) > self.column_width and offset > start:
+                    overflow = offset
+                    break
+                chords.append((x, symbol))
+                right = x + self.metrics["chord"].horizontalAdvance(symbol) + 4
+            if overflow is not None:
+                if overflow == end:
+                    ranges[:0] = [(start, end, False), (end, end, True)]
+                else:
+                    tail = [(a + overflow, b + overflow, b + overflow == len(line.text))
+                            for a, b in self.text_ranges(line.text[overflow:], self.column_width)]
+                    ranges = [(start, overflow, False)] + tail
+                continue
+            height = self.line_height("lyric") + 2
+            if chords:
+                height += self.line_height("chord") + 1
+            if not line.text and not chords:
+                height *= 0.55
+            rows.append(PrintRow(line.text[start:end], "lyric", height, chords))
+        return rows
+
+    def paginate(self, song):
+        column, y = 0, self.body_top
+        capacity = self.bottom - self.body_top
+        if capacity < 50:
+            raise ValueError("The title is too long to fit on the page at this scale.")
+        groups = []
+        for block in section_blocks(song):
+            rows = []
+            if block.header_index is not None:
+                for name in self.wrap_text(block.name, self.column_width, "section"):
+                    rows.append(PrintRow(name, "section", self.line_height("section") + 5, []))
+            for _, line in block.rows:
+                if isinstance(line, LyricLine):
+                    rows.extend(self.lyric_rows(line))
+            if rows:
+                groups.append(rows)
+        current_group = 0
+
+        def page_limit():
+            heights = [sum(row.height for row in rows) + 12 for rows in groups[current_group:]]
+            total = sum(heights)
+            if self.options.columns == 2 and heights and total <= capacity * 2:
+                prefix = 0
+                for height in heights:
+                    prefix += height
+                    if prefix >= total / 2:
+                        break
+                return self.body_top + min(capacity, max(prefix, min(max(heights), capacity)))
+            return self.bottom
+
+        limit = page_limit()
+
+        def advance():
+            nonlocal column, y, limit
+            column += 1
+            if column == self.options.columns:
+                self.pages.append([])
+                column = 0
+                limit = page_limit()
+            y = self.body_top
+
+        for current_group, rows in enumerate(groups):
+            total = sum(row.height for row in rows)
+            # Keep a section together when it fits in a fresh column.
+            if y > self.body_top and total <= limit - self.body_top and y + total > limit:
+                advance()
+            elif len(rows) > 1 and rows[0].kind == "section" and y + rows[0].height + rows[1].height > limit:
+                advance()
+            for row in rows:
+                if y + row.height > limit and y > self.body_top:
+                    advance()
+                x = self.margin + column * (self.column_width + self.gutter)
+                self.pages[-1].append((x, y, row))
+                y += row.height
+            y += 12
+
+    def draw_page(self, painter: QPainter, number: int):
+        painter.save()
+        painter.fillRect(QRectF(0, 0, self.width, self.height), QColor("white"))
+        painter.setPen(QColor("#17221c"))
+        painter.setFont(self.fonts["title"])
+        y = self.margin
+        for text in self.title_lines:
+            painter.drawText(QPointF(self.margin, y + self.metrics["title"].ascent()), text)
+            y += self.line_height("title")
+        if self.key:
+            painter.setFont(self.fonts["meta"])
+            painter.drawText(QPointF(self.margin, y + 12), f"Key: {self.key}")
+        for x, y, row in self.pages[number]:
+            painter.save()
+            painter.setClipRect(QRectF(x, self.body_top, self.column_width, self.bottom - self.body_top))
+            if row.chords:
+                painter.setFont(self.fonts["chord"])
+                for offset, symbol in row.chords:
+                    painter.drawText(QPointF(x + offset, y + self.metrics["chord"].ascent()), symbol)
+                y += self.line_height("chord") + 1
+            painter.setFont(self.fonts[row.kind])
+            painter.drawText(QPointF(x, y + self.metrics[row.kind].ascent()), row.text)
+            painter.restore()
+        painter.setFont(self.fonts["meta"])
+        painter.setPen(QColor("#667085"))
+        painter.drawText(QRectF(self.margin, self.height - self.margin, self.width - self.margin * 2, 16),
+                         Qt.AlignmentFlag.AlignRight, f"{number + 1} / {len(self.pages)}")
+        painter.restore()
+
+    def page_image(self, number, width=680):
+        image = QImage(width, round(width * self.height / self.width), QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(QColor("white"))
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.scale(width / self.width, width / self.width)
+        self.draw_page(painter, number)
+        painter.end()
+        return image
+
+    def export_pdf(self, path: Path):
+        with tempfile.NamedTemporaryFile(dir=path.parent, suffix=".pdf", delete=False) as stream:
+            temporary = Path(stream.name)
+        try:
+            self.write_pdf(temporary)
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def write_pdf(self, path):
+        writer = QPdfWriter(str(path))
+        writer.setResolution(72)
+        orientation = QPageLayout.Orientation.Landscape if self.options.orientation == "landscape" else QPageLayout.Orientation.Portrait
+        writer.setPageLayout(QPageLayout(QPageSize(QPageSize.PageSizeId.A4), orientation, QMarginsF(0, 0, 0, 0)))
+        writer.setTitle(self.title)
+        writer.setCreator("ChordEditor")
+        painter = QPainter(writer)
+        if not painter.isActive():
+            raise OSError("Could not create the PDF file.")
+        try:
+            for number in range(len(self.pages)):
+                if number and not writer.newPage():
+                    raise OSError("Could not add a PDF page.")
+                painter.save()
+                painter.scale(writer.width() / self.width, writer.height() / self.height)
+                self.draw_page(painter, number)
+                painter.restore()
+        finally:
+            painter.end()
+        del painter
+        del writer

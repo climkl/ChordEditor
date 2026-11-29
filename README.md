@@ -1,0 +1,229 @@
+# ChordEditor
+
+A Python / PySide6 desktop prototype for writing lyrics and placing chord
+symbols above character positions, with an optional ChordPro source editor.
+This folder is a self-contained project within the multi-project repository.
+
+## Run
+
+On Windows, double-click `Launch Chord Editor.bat` in this folder. It uses the
+local `.venv` environment and keeps error messages visible if launching fails.
+
+From this folder in PowerShell:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -e .
+.\.venv\Scripts\python -m chord_editor
+```
+
+Python 3.11 or newer is required. On macOS use `.venv/bin/python` instead.
+
+## Try the prototype
+
+- The app starts with **Open existing file** (ChordPro) and **Import text document**
+  (`.txt` / `.docx`). A smaller **start a blank song** option is also available.
+- Opening a ChordPro file keeps its chords and metadata. Importing text creates
+  a new unsaved song in its own tab, using the detected title or filename. Saving creates a
+  ChordPro file and leaves the original text or Word document untouched.
+- Home shows the installed app version at the bottom. The app has no persistent
+  status bar; brief action feedback appears as toasts.
+- The Home icon returns to the landing page without closing song tabs.
+  Select a song tab to resume it, drag tabs to reorder them, or
+  close a tab with its ×. Reopening the same file selects its existing tab.
+- Each tab keeps its own song, source buffer, view, undo history, and unsaved
+  changes. Closing a changed tab or exiting prompts to save/discard/cancel.
+  Open tabs are kept during the current app session, not restored after restart.
+- TXT import expects UTF-8. DOCX import reads body paragraphs, line breaks, and
+  table text in document order; formatting, headers/footers, and images are not
+  imported. Legacy `.doc` is not supported.
+- Import detects standalone section names, including Verse, Chorus, Pre-Chorus,
+  Bridge, Tag, Intro, Outro, Refrain, Interlude, and Ending, with optional numbers.
+  Detection ignores capitalization and accepts headings such as `[CHORUS]`.
+  Repeated choruses remain separate sections. If a single initial text line comes
+  before the first heading, it becomes the title; otherwise the filename is used.
+- Open `examples/first_song.cho` to try several chords within one word.
+- The visual editor groups lyrics in compact sections separated by horizontal dividers.
+  Song content is left aligned. Click a header to
+  rename it (suggestions include Verse and Chorus), or edit the song title directly.
+- Edit a lyric line; click in the small lane above a character to add a chord.
+  Hover over a line without chords to reveal a small **add chord** target above
+  the lyrics, aligned with the highlighted character.
+  Moving across the lane highlights the exact lyric character where clicking
+  will anchor the chord, without changing the text selection. Lines with chords
+  keep their chord lane visible. Hovering an existing chord highlights its saved
+  visible character anchor and shows a dotted connector, even when adjacent chords push
+  the label sideways. Highlights skip whitespace and cover whole characters,
+  including combining accents. Hover in the **left gutter** to reveal a **+**
+  between rows; click it to insert at that position. The first row in each section
+  also supports insertion above it. Only one **+** appears at a time, at the
+  position nearest the pointer. Hovering the lyrics does not reveal insert controls.
+  Right-click a lyric row for **Remove line**.
+  Only the targeted lyric text highlights before the menu opens. Right-click a section
+  header, divider, or background for **Remove section**; the entire section
+  highlights first. Section removal includes its header, lyrics, chords, and
+  matching closing directive. Both removal actions support undo.
+  The row menu replaces the standard text context menu. Use keyboard shortcuts
+  for cut/copy/paste. There is no three-dot menu or bottom add-line button.
+- Click an anchor or existing chord to edit directly in a compact inline field.
+  Enter or clicking away commits; Escape cancels. Clear an existing symbol to
+  remove it. Saving/exporting also commits an active chord draft.
+- Hold a chord briefly to move it to another character, including on a different
+  lyric line. A ghost chord label follows the pointer. The destination character
+  highlights, and empty lanes show a small
+  drop target. Release to place; Escape or dropping outside a lyric row cancels.
+  Chord moves support undo and keep the chord symbol unchanged.
+- Add section headings using the toolbar. Each row's hover **+** inserts inside
+  its section. Empty sections
+  have a hover **+** to insert their first lyric line.
+- Editor controls include save/save-as, undo/redo, add section, source view, and
+  Preview / Export icons with hover tooltips. Tooltips appear only on toolbar
+  controls. Transpose uses minus/plus buttons;
+  each click moves the chords and displayed key by one semitone and can be undone.
+  When Key is set, accidental spelling follows the destination key signature:
+  transposing into F uses Bb, and into G uses F#, regardless of direction. Chord
+  roots and slash bass notes use the same spelling rules. Major/minor keys and
+  explicit key changes are supported. With no valid key set, transposition is
+  disabled; clicking the disabled controls shows a toast asking for the key.
+  The app does not guess a song key.
+  Lyric rows are inserted using the hover
+  **+** controls between rows. Open and Import stay on Home.
+- Click the **</> code icon** in the Source group to toggle between the
+  visual sheet and ChordPro source. The icon stays highlighted in source mode.
+  Valid source edits automatically sync after a short typing pause (200 ms).
+  There is no Apply button. Incomplete markup stays in the source editor with an
+  inline message, then syncs automatically when completed. Saving and switching
+  back validate the latest text immediately; cursor position and native source
+  undo are retained during automatic updates.
+- Transpose all chord symbols by a number of semitones. Slash bass notes move too.
+- The plain **Key** text field displays the song's `{key: ...}` metadata. Type
+  a major/minor key such as G, Bb, Am, or F# minor. Leave it empty for an
+  unspecified key. Editing the field sets the label; Transpose moves both chords
+  and key. Source mode, saving, reopening, and undo retain the key.
+- The **sharp/flat icon beside Key** shows the current spelling and switches
+  enharmonic spelling when clicked. A disabled natural sign means no alternate
+  spelling applies. For example,
+  F# ↔ Gb. It respells chord roots and slash bass notes without changing pitch,
+  quality, lyrics, or anchors. The chosen spellings save directly in ChordPro and
+  support undo. The button is disabled when there are no alternate spellings.
+- Save as `.cho`, open existing ChordPro, or import `.txt` / `.docx` as literal lyrics.
+- **Font** offers System default, Noto Sans, Noto Serif, and Roboto Mono. The three
+  bundled fonts include their SIL OFL licenses and work offline without system
+  installation. The chosen font applies to the song sheet and PDF output.
+- **Preview / Export** opens a separate window with icon toggles for one/two
+  columns and portrait/landscape orientation, a minus/slider/plus scale control
+  (60–180%), and an Include chords switch. Settings update the paginated A4
+  preview. The prominent **Export PDF…** button opens the final save dialog.
+  Preview and PDF use the same vector layout, including the title, key, sections,
+  chord anchors, wrapping, and page numbers. The top-left Back arrow closes the preview.
+- Font and export settings are per song. Closing the preview keeps changed layout
+  options in the document; save the `.cho` file to retain them after reopening.
+  They use custom `{meta: chordeditor_font ...}` and
+  `{meta: chordeditor_export ...}` directives. No proprietary file format is needed.
+- Generic text context menus are disabled for the title, section headers, key,
+  source, and export controls. Lyric rows retain the **Remove line** menu.
+- Brief feedback uses a reusable, automatically dismissing toast. Missing-key
+  prompts, saving, PDF export, and enharmonic changes do not open success dialogs.
+- Recent songs are listed on Home. Opening or importing another song preserves
+  the existing editor sessions.
+- Undo/Redo restores visual changes, including chord positions. Source mode
+  uses its own text undo history until applied.
+- **Ctrl+S** saves the active song and **Ctrl+Z** undoes. **Ctrl+Shift+Z** or
+  **Ctrl+Y** redoes; **Ctrl+Shift+S** saves as a new file. Save and undo also work
+  when focus is on the tab bar or toolbar. Home has no active song to modify.
+- Drag a selection rectangle from the blank left gutter across lyric rows to
+  select multiple lines; hold Ctrl to add to the selection. Drag a selected line's
+  dot grip to move the selected lines together. Hold the horizontal divider above
+  a section for about 0.3 seconds, then drag to move that entire section (header,
+  lyrics, and chords). The section highlights when ready; release at the green
+  insertion line between sections to place it. Press Escape to cancel. Hover near
+  the viewport edge while moving to scroll. Chords
+  travel with their lyrics, and all moves can be undone. Moves stay within a song.
+
+## Project layout
+
+```text
+ChordEditor/
+  AGENTS.md                 Contributor instructions scoped to this project
+  pyproject.toml            Package metadata, dependencies, launch command
+  examples/                Original sample songs
+  src/chord_editor/
+    app.py                 QApplication setup
+    assets/fonts/          Bundled fonts, licenses, and source checksums
+    domain/
+      document.py          Song, lyric lines, directives, character anchors
+      transposition.py     Chord root and slash-bass transposition
+      sections.py          Section recognition and block boundaries
+      reordering.py        Lyric and whole-section moves
+      enharmonic.py        Alternate chord/key spellings without changing pitch
+      metadata.py          Editable song key metadata
+      preferences.py       Per-song font and export metadata
+    services/
+      chordpro.py          Source parsing and serialization
+      song_files.py        UTF-8 loading and atomic saving
+      text_import.py       Literal TXT and DOCX lyric import
+    ui/
+      main_window.py       Home, song tabs, opening/importing, recent files
+      editor_session.py    One song's views, saving, history, and dirty state
+      editor_toolbar.py    Grouped icon controls with tooltips
+      lyric_line.py        Editable lyrics and clickable chord lane
+      lyric_row.py         Hover insertion and right-click line removal
+      chord_button.py      Click-to-edit and hold-to-drag chord interaction
+      song_sheet.py        Compact section cards, title and header editing
+      start_page.py        Opening choices before entering the editor
+      theme.py             Shared light palette and widget colors
+      icons.py             Qt-drawn toolbar icons
+      icon_choice.py       Exclusive icon controls with tooltips
+      step_slider.py       Shared minus/slider/plus control
+      transpose_control.py Semitone down/up buttons
+      fonts.py             Private registration of bundled fonts
+      toast.py             Reusable transient feedback
+      sheet_drag.py        Drag grips and internal move payloads
+      section_divider.py   Hold-to-drag whole-section dividers
+      export_preview.py    Export settings, paper preview, and final export action
+      print_layout.py      Shared pagination, preview drawing, and PDF output
+  tests/                   Domain, format, IO, and UI smoke tests
+```
+
+Domain and service code has no dependency on Qt. Both editing modes share the
+same song model; screen coordinates are derived from character offsets.
+
+## Prototype boundaries
+
+This is scaffolding for iteration, not a finished layout engine. Visual editing
+is one lyric line at a time; use Source for bulk paste and restructuring. Chords
+that would overlap are displayed farther to the right; their underlying anchors
+are unchanged. Tabs can be reordered, but there are no detached windows or
+split panes yet. Export currently uses A4 portrait or landscape; other paper
+sizes are follow-up work.
+
+The parser handles inline `[chords]`, complete-line directives, comments, and
+escaped literal brackets/braces/backslashes. Unsupported complete-line directives
+are preserved verbatim and displayed as source. Section buttons emit `{comment: …}`
+headings. Full ChordPro compatibility (including advanced environments, grids,
+and inline directives) is not claimed. Whole-song transposition updates chord
+symbols and key metadata. Capo and transpose directives
+remain preserved without being interpreted.
+
+Selected-region transposition, a library of song cards, and app installers are
+follow-up work. PDF import is
+out of scope for now. No server or account is required.
+
+Songs use standard ChordPro rather than a proprietary format. Song metadata can
+live in directives (title, artist, key, etc.); recent-file history and application
+preferences live separately in Qt settings. No extra document format is required
+for the current feature set.
+
+## Check
+
+```powershell
+.\.venv\Scripts\python -m unittest discover -s tests -v
+```
+
+For headless UI checks set `$env:QT_QPA_PLATFORM = 'offscreen'` first.
+
+## Packaging later
+
+The intended Windows deliverable is an `.exe` and the macOS deliverable an `.app`.
+Build and test each on its target OS. Packaging configuration will be added once
+the prototype's editing workflow is settled.
