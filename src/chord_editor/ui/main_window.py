@@ -16,6 +16,7 @@ from chord_editor.ui.start_page import StartPage
 from chord_editor.ui.session_tabs import SessionTabs
 from chord_editor.ui.navigation_guard import NavigationClickGuard
 from chord_editor.ui.help_dialog import HelpDialog
+from chord_editor.ui.about_dialog import AboutDialog
 
 
 class MainWindow(QMainWindow):
@@ -63,6 +64,14 @@ class MainWindow(QMainWindow):
         self.help_button.clicked.connect(self.show_help)
         row.addWidget(self.help_button)
         self.help_dialog = None
+        self.about_button = QToolButton()
+        self.about_button.setObjectName('aboutButton')
+        self.about_button.setText('About')
+        self.about_button.setFixedSize(64, 36)
+        self.about_button.setToolTip('About ChordEditor')
+        self.about_button.clicked.connect(self.show_about)
+        row.addWidget(self.about_button)
+        self.about_dialog = None
         layout.addWidget(navigation)
         self.pages = QStackedWidget()
         self.navigation_guard = NavigationClickGuard(self.pages)
@@ -92,6 +101,13 @@ class MainWindow(QMainWindow):
             self.addAction(action)
         self.refresh_recents()
         self.return_to_start()
+
+    def show_about(self):
+        if self.about_dialog is None:
+            self.about_dialog = AboutDialog(self)
+        self.about_dialog.show()
+        self.about_dialog.raise_()
+        self.about_dialog.activateWindow()
 
     def show_help(self):
         if self.help_dialog is None:

@@ -11,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QWidget
 
 from chord_editor.services import chordpro
 from chord_editor.ui.main_window import MainWindow
@@ -40,7 +40,10 @@ class WorkspaceTests(unittest.TestCase):
         self.assertTrue(self.window.home_button.isChecked())
         from chord_editor import __version__
         from PySide6.QtWidgets import QStatusBar
-        self.assertEqual(self.window.start_page.version_label.text(), f"Version {__version__}")
+        self.assertIsNone(self.window.start_page.findChild(QWidget, "appVersion"))
+        self.window.about_button.click()
+        self.assertEqual(self.window.about_dialog.version_label.text(), f"Version {__version__}")
+        self.window.about_dialog.close()
         self.assertFalse(self.window.findChildren(QStatusBar))
 
     def test_landing_buttons_show_distinct_pickers_and_cancel_leaves_home(self):

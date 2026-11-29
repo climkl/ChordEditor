@@ -6,9 +6,6 @@ from pathlib import Path
 from PySide6.QtWidgets import QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget
 
 
-from chord_editor import __version__
-
-
 class StartPage(QWidget):
     open_requested = Signal()
     import_requested = Signal()
@@ -52,10 +49,6 @@ class StartPage(QWidget):
         layout.addWidget(self.recent_list, alignment=Qt.AlignmentFlag.AlignHCenter)
         self.set_recent_files([])
         layout.addStretch()
-        self.version_label = QLabel(f"Version {__version__}")
-        self.version_label.setObjectName("appVersion")
-        self.version_label.setStyleSheet("color: #667085; font-size: 12px;")
-        layout.addWidget(self.version_label, alignment=Qt.AlignmentFlag.AlignHCenter)
 
     def reset_selection(self):
         self.recent_list.clearSelection()
