@@ -1,0 +1,230 @@
+"""Best-effort conversion of selectable-text PDF chord charts.
+
+PDF coordinates are temporary extraction data. Songs retain only ordinary
+character-boundary chord anchors; unrecognized rows remain literal lyrics.
+"""
+
+from dataclasses import dataclass
+from pathlib import Path
+import re
+from statistics import median
+
+import pdfplumber
+from pdfplumber.page import Page
+from pdfplumber.utils.exceptions import PdfminerException
+from pdfplumber.utils.text import LIGATURES
+
+from chord_editor.domain.document import Chord, Directive, LyricLine, Song
+from chord_editor.domain.metadata import normalize_key
+from chord_editor.services.pdf_sections import detect_pdf_heading as detect_heading
+
+
+CHORD = re.compile(
+    r"[A-G][#b♯♭]?(?:(?:maj|min|dim|aug|sus|add|omit|no|m|M|Δ|ø|°|\+|-|[#b♯♭]|\d+|[(),])+)?"
+    r"(?:/[A-G][#b♯♭]?)?"
+)
+
+
+@dataclass
+class Word:
+    text: str
+    x: float
+    end: float
+    top: float
+    bottom: float
+    positions: list[float]
+
+
+@dataclass
+class Row:
+    words: list[Word]
+
+    @property
+    def top(self) -> float:
+        return min(word.top for word in self.words)
+
+    @property
+    def bottom(self) -> float:
+        return max(word.bottom for word in self.words)
+
+    @property
+    def height(self) -> float:
+        return self.bottom - self.top
+
+    @property
+    def text(self) -> str:
+        return " ".join(word.text for word in self.words)
+
+    @property
+    def is_chords(self) -> bool:
+        return all(CHORD.fullmatch(word.text) for word in self.words)
+
+    def lyric(self) -> tuple[LyricLine, list[float]]:
+        positions: list[float] = []
+        for index, word in enumerate(self.words):
+            if index:
+                positions.append(self.words[index - 1].end)
+            positions.extend(word.positions)
+        positions.append(self.words[-1].end)
+        return LyricLine(self.text), positions
+
+
+def _rows(page: Page, *, check_columns: bool = True) -> list[Row]:
+    words = []
+    for item in page.dedupe_chars().extract_words(
+        x_tolerance=1.5, y_tolerance=3, return_chars=True,
+    ):
+        if not item["upright"]:
+            raise ValueError("Rotated PDF text is not supported. Import a chart with horizontal text.")
+        # A PDF glyph can represent more than one Unicode character.
+        positions = [float(char["x0"]) for char in item["chars"]
+                     for _ in LIGATURES.get(char["text"], char["text"])]
+        words.append(Word(item["text"], item["x0"], item["x1"],
+                          item["top"], item["bottom"], positions))
+    rows: list[Row] = []
+    for word in sorted(words, key=lambda word: (word.bottom, word.x)):
+        if rows and abs(word.bottom - rows[-1].bottom) <= 3:
+            rows[-1].words.append(word)
+        else:
+            rows.append(Row([word]))
+    for row in rows:
+        row.words.sort(key=lambda word: word.x)
+    # Refuse obvious columns rather than silently interleaving unrelated verses.
+    divided = 0
+    for row in rows:
+        if row.is_chords:
+            continue
+        for index, (left, right) in enumerate(zip(row.words, row.words[1:])):
+            if (left.end < page.width * .55 and right.x > page.width * .45
+                    and right.x - left.end > page.width * .12
+                    and index >= 1 and len(row.words) - index - 1 >= 2):
+                divided += 1
+                break
+    if check_columns and divided >= 3:
+        raise ValueError("This PDF appears to have multiple columns that could not be separated reliably. Export a single-column chart and try again.")
+    return rows
+
+
+def _page_regions(page: Page) -> list[list[Row]]:
+    """Keep shared page matter once, reading two chart columns in order.
+
+    Require section labels in both halves and an empty central gutter. This
+    avoids treating chord spacing or an ordinary indented lyric as columns.
+    Unknown layouts retain the existing conservative import/error behavior.
+    """
+    rows = _rows(page, check_columns=False)
+    middle = (page.bbox[0] + page.bbox[2]) / 2
+    labels: list[list[Row]] = [[], []]
+    for row in rows:
+        for side in (0, 1):
+            words = [word for word in row.words if (word.x >= middle) == bool(side)]
+            if words and detect_heading(Row(words).text):
+                labels[side].append(Row(words))
+    if not all(labels):
+        return [_rows(page)]
+    left_start = min(row.words[0].x for row in labels[0])
+    right_start = min(row.words[0].x for row in labels[1])
+    if right_start - left_start < page.width * .3:
+        return [_rows(page)]
+    top = min(row.top for group in labels for row in group)
+    # Copyright/license rows span the page and must follow both columns.
+    footer = next((row for row in rows if row.top > top
+                   and re.match(r"(?:CCLI\b|©|Copyright\b|Page\s+\d)", row.text, re.I)), None)
+    bottom = footer.top if footer else page.bbox[3]
+    body = [word for row in rows for word in row.words if top <= word.top < bottom]
+    if any(word.x < middle < word.end for word in body):
+        return [_rows(page)]
+    left_edge = max((word.end for word in body if word.x < middle), default=middle)
+    right_edge = min((word.x for word in body if word.x >= middle), default=middle)
+    if right_edge - left_edge < 12:
+        return [_rows(page)]
+    x0, y0, x1, y1 = page.bbox
+    regions = []
+    if top > y0:
+        regions.append(_rows(page.within_bbox((x0, y0, x1, top)), check_columns=False))
+    for start, end in ((x0, middle), (middle, x1)):
+        regions.append(_rows(page.within_bbox((start, top, end, bottom)), check_columns=False))
+    if bottom < y1:
+        regions.append(_rows(page.within_bbox((x0, bottom, x1, y1)), check_columns=False))
+    return [region for region in regions if region]
+
+
+def _title(row: Row) -> Directive | None:
+    if any(char in row.text for char in "{}\r\n"):
+        return None
+    return Directive(f"{{title: {row.text}}}")
+
+
+def _is_metadata(text: str) -> bool:
+    return bool(re.match(r"(?:Key\s*:|CCLI\b|©|Copyright\b|Page\s+\d)", text, re.I))
+
+
+def _append_page(song: Song, rows: list[Row], *, first_page: bool) -> None:
+    title_index = None
+    if first_page and rows:
+        first = rows[0]
+        heights = [row.height for row in rows[1:]]
+        if (not first.is_chords and not detect_heading(first.text) and not _is_metadata(first.text)
+                and ((heights and first.height >= median(heights) * 1.2)
+                     or (len(rows) > 1 and detect_heading(rows[1].text)))):
+            title = _title(first)
+            if title:
+                song.lines[0] = title
+                title_index = 0
+    index = 0
+    while index < len(rows):
+        row = rows[index]
+        if index == title_index:
+            index += 1
+            continue
+        heading = detect_heading(row.text)
+        key = re.fullmatch(r"Key\s*:\s*(.+)", row.text, re.I)
+        if heading:
+            song.lines.append(Directive(f"{{comment: {heading}}}"))
+        elif key:
+            try:
+                song.lines.append(Directive(f"{{key: {normalize_key(key[1])}}}"))
+            except ValueError:
+                song.lines.append(LyricLine(row.text))
+        elif row.is_chords:
+            following = rows[index + 1] if index + 1 < len(rows) else None
+            # Never pair across pages, headings, metadata, or a large gap.
+            if (following and not following.is_chords and not detect_heading(following.text)
+                    and not _is_metadata(following.text)
+                    and 0 <= following.top - row.bottom <= max(18, row.height * 1.5)):
+                line, positions = following.lyric()
+                line.chords = [Chord(min(range(len(positions)),
+                                         key=lambda offset: abs(positions[offset] - word.x)), word.text)
+                               for word in row.words]
+                song.lines.append(line)
+                index += 1
+            else:
+                song.lines.append(LyricLine("", [Chord(0, word.text) for word in row.words]))
+        else:
+            song.lines.append(LyricLine(row.text))
+        index += 1
+
+
+def import_pdf(path: Path) -> Song:
+    """Create a new song without changing or linking to the original PDF."""
+    title = path.stem.replace("{", "(").replace("}", ")").replace("\n", " ").replace("\r", " ")
+    song = Song([Directive(f"{{title: {title}}}")])
+    found_text = False
+    try:
+        with pdfplumber.open(path) as document:
+            for number, page in enumerate(document.pages, 1):
+                regions = _page_regions(page)
+                if not any(regions) and page.images:
+                    raise ValueError(f"Page {number} has no selectable text. Scanned PDFs need OCR, which is not supported yet.")
+                for rows in regions:
+                    if rows:
+                        if found_text:
+                            song.lines.append(LyricLine())
+                        _append_page(song, rows, first_page=not found_text)
+                        found_text = True
+                page.close()
+    except PdfminerException as error:
+        raise ValueError("This PDF could not be read. It may be damaged or password-protected.") from error
+    if not found_text:
+        raise ValueError("This PDF has no selectable text. Scanned PDFs need OCR, which is not supported yet.")
+    return song

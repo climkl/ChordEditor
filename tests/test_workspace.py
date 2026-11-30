@@ -52,8 +52,74 @@ class WorkspaceTests(unittest.TestCase):
             self.assertIn("ChordPro", picker.call_args.args[1])
             self.window.start_page.import_button.click()
             self.assertIn("*.docx", picker.call_args.args[3])
+            self.assertIn("*.pdf", picker.call_args.args[3])
         self.assertIsNone(self.window.active_session())
         self.assertEqual(self.window.session_tabs.count(), 0)
+
+    def test_pdf_import_can_be_edited_undone_saved_and_closed_independently(self):
+        from chord_editor.domain.document import Chord, LyricLine
+        from chord_editor.ui.print_layout import ExportOptions, PrintLayout
+
+        first = self.window.new_song()
+        before = chordpro.dumps(first.song)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "original.PDF"
+            PrintLayout(chordpro.loads("{title: Original morning}\n{key: G}\n{comment: Verse 1}\n[G]Sing [D]together\n[C]Watch the river [G]flow"),
+                        ExportOptions()).export_pdf(path)
+            original = path.read_bytes()
+            second = self.window.import_text(path=path)
+            self.assertIsNotNone(second)
+            self.assertEqual(self.window.session_tabs.count(), 2)
+            self.assertIs(self.window.active_session(), second)
+            self.assertIsNone(second.path)
+            self.assertTrue(second.dirty)
+            self.assertIn('Review chord positions', second.toast.text())
+            self.assertEqual(chordpro.dumps(first.song), before)
+            self.assertTrue(first.dirty)
+            line = next(line for line in second.song.lines if isinstance(line, LyricLine) and line.text == 'Sing together')
+            self.assertEqual(line.chords, [Chord(0, 'G'), Chord(5, 'D')])
+            # PDF fonts can encode 'fl' as one ligature glyph. Imported lyrics
+            # must be ordinary editable text with the corresponding offsets.
+            flow = next(line for line in second.song.lines if isinstance(line, LyricLine) and line.text == 'Watch the river flow')
+            self.assertEqual(flow.chords, [Chord(0, 'C'), Chord(16, 'G')])
+            line.replace_text('We ' + line.text)
+            second.visual_changed()
+            self.assertEqual(line.chords, [Chord(3, 'G'), Chord(8, 'D')])
+            second.undo()
+            restored = chordpro.dumps(second.song)
+            self.assertIn('[G]Sing [D]together', restored)
+            # Home retains this imported tab and the other dirty song.
+            self.window.return_to_start()
+            self.assertEqual(len(self.window.sessions()), 2)
+            self.window.activate_session(1)
+            with patch.object(QMessageBox, 'question', return_value=QMessageBox.StandardButton.Cancel):
+                self.assertFalse(self.window.close_session(1))
+            destination = Path(folder) / 'edited.cho'
+            with patch.object(QFileDialog, 'getSaveFileName', return_value=('', '')):
+                self.assertFalse(second.save_song())
+            self.assertTrue(second.dirty)
+            with patch.object(QFileDialog, 'getSaveFileName', return_value=(str(destination), '')), \
+                 patch.object(self.window, 'remember'):
+                self.assertTrue(second.save_song())
+            self.assertEqual(destination.read_text(encoding='utf-8'), restored)
+            self.assertEqual(path.read_bytes(), original)
+            self.assertTrue(self.window.close_session(1))
+            self.assertIs(self.window.active_session(), first)
+            self.assertEqual(chordpro.dumps(first.song), before)
+
+    def test_failed_pdf_import_does_not_create_or_modify_sessions(self):
+        first = self.window.new_song()
+        before = chordpro.dumps(first.song)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'broken.pdf'
+            path.write_bytes(b'not a PDF')
+            with patch.object(QMessageBox, 'warning') as warning:
+                self.assertIsNone(self.window.import_text(path=path))
+            warning.assert_called_once()
+            self.assertIn('could not be read', warning.call_args.args[2])
+        self.assertEqual(self.window.sessions(), [first])
+        self.assertIs(self.window.active_session(), first)
+        self.assertEqual(chordpro.dumps(first.song), before)
 
     def test_home_preserves_incomplete_source_and_returns_to_same_tab(self):
         session = self.window.load_document("[G]Sing")

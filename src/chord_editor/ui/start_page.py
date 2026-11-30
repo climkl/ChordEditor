@@ -27,7 +27,7 @@ class StartPage(QWidget):
         subtitle.setStyleSheet("color: #667085; font-size: 15px; margin-bottom: 20px;")
         layout.addWidget(subtitle)
         self.open_button = QPushButton("Open existing file\nChordPro · .cho / .chopro / .chordpro")
-        self.import_button = QPushButton("Import text document\nText or Word · .txt / .docx")
+        self.import_button = QPushButton("Import document\nPDF, Text or Word · .pdf / .txt / .docx")
         for button, signal in ((self.open_button, self.open_requested),
                                (self.import_button, self.import_requested)):
             button.setMinimumSize(430, 80)

@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QTabBar, QToolButton, QVBoxLayout, QWidget, QMessageBox,
 )
 
-from chord_editor.services import chordpro, song_files, text_import
+from chord_editor.services import chordpro, song_files, text_import, pdf_import
 from chord_editor.ui.editor_session import EditorSession
 from chord_editor.ui.icons import toolbar_icon
 from chord_editor.ui.start_page import StartPage
@@ -205,14 +205,17 @@ class MainWindow(QMainWindow):
 
     def import_text(self, checked=False, path=None):
         if path is None:
-            filename, _ = QFileDialog.getOpenFileName(self, 'Import text document', '',
-                                                     'Text documents (*.txt *.docx);;Text (*.txt);;Word (*.docx)')
+            filename, _ = QFileDialog.getOpenFileName(self, 'Import document', '',
+                                                     'Documents (*.txt *.docx *.pdf);;PDF chord chart (*.pdf);;Text (*.txt);;Word (*.docx)')
             if not filename:
                 return
             path = Path(filename)
         try:
-            song = text_import.import_document(Path(path))
+            path = Path(path)
+            song = pdf_import.import_pdf(path) if path.suffix.lower() == '.pdf' else text_import.import_document(path)
             session = self.load_document(chordpro.dumps(song), imported=True)
+            if path.suffix.lower() == '.pdf':
+                session.toast.show_message('PDF imported. Review chord positions and retained text before saving.', duration=7000)
             return session
         except (OSError, UnicodeError, ValueError) as error:
             QMessageBox.warning(self, 'Could not import document', str(error))

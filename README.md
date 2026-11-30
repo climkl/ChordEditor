@@ -26,11 +26,11 @@ Python 3.11 or newer is required. On macOS use `.venv/bin/python` instead.
   simple explanations and illustrated examples, including chord placement,
   rearranging songs, source editing, shortcuts, and PDF export. Close the guide
   or press Escape to return to your current page.
-- The app starts with **Open existing file** (ChordPro) and **Import text document**
-  (`.txt` / `.docx`). A smaller **start a blank song** option is also available.
-- Opening a ChordPro file keeps its chords and metadata. Importing text creates
+- The app starts with **Open existing file** (ChordPro) and **Import document**
+  (`.pdf` / `.txt` / `.docx`). A smaller **start a blank song** option is also available.
+- Opening a ChordPro file keeps its chords and metadata. Importing a document creates
   a new unsaved song in its own tab, using the detected title or filename. Saving creates a
-  ChordPro file and leaves the original text or Word document untouched.
+  ChordPro file and leaves the original PDF, text, or Word document untouched.
 - Home shows the installed app version at the bottom. The app has no persistent
   status bar; brief action feedback appears as toasts. Returning Home clears the
   recent-file selection. A brief click guard on Home/editor transitions prevents
@@ -44,6 +44,26 @@ Python 3.11 or newer is required. On macOS use `.venv/bin/python` instead.
 - TXT import expects UTF-8. DOCX import reads body paragraphs, line breaks, and
   table text in document order; formatting, headers/footers, and images are not
   imported. Legacy `.doc` is not supported.
+- PDF import uses pdfplumber locally to recover selectable text from chord charts.
+  It recognizes section headings, an obvious opening title,
+  standalone `Key: G` metadata, and chord-only rows above lyrics. Chords attach
+  to the nearest lyric character boundary; instrumental rows keep ordered
+  chords on an empty lyric line. Review chord positions before saving as ChordPro.
+  The original PDF stays untouched. Unknown rows, credits, and page headers/footers
+  remain literal text for manual cleanup. Printed layout, blank-line spacing,
+  pictures, musical notation, and instrumental spacing are not reproduced.
+  Chords split across font sizes (such as superscripts) may need manual correction.
+  Image-only pages fail the entire import; scans need OCR, which is unsupported.
+  Text on mixed text/image pages is imported, but images are not transcribed.
+  Two-column charts with recognizable section headers in both columns and a
+  clear central gutter are read down the left column, then down the right.
+  Shared page headers and copyright/license footers are retained once.
+  Instrumental and Turnaround headings are recognized alongside Verse, Chorus,
+  Bridge, and Ending; compact labels such as `VERSE1` and `CHORUS2` also map to
+  sections. The two-column mapping has been checked against a supplied SongSelect
+  export. Other layouts remain experimental; ambiguous columns and rotated text
+  are rejected. Use a single-column export when column detection cannot resolve
+  the layout.
 - Import detects standalone section names, including Verse, Chorus, Pre-Chorus,
   Bridge, Tag, Intro, Outro, Refrain, Interlude, and Ending, with optional numbers.
   Detection ignores capitalization and accepts headings such as `[CHORUS]`.
@@ -177,6 +197,8 @@ ChordEditor/
       chordpro.py          Source parsing and serialization
       song_files.py        UTF-8 loading and atomic saving
       text_import.py       Literal TXT and DOCX lyric import
+      pdf_import.py        Selectable-text PDF chord chart import
+      pdf_sections.py      Printed PDF section label recognition
     ui/
       main_window.py       Home, song tabs, opening/importing, recent files
       editor_session.py    One song's views, saving, history, and dirty state
@@ -224,8 +246,10 @@ symbols and key metadata. Capo and transpose directives
 remain preserved without being interpreted.
 
 Selected-region transposition, a library of song cards, and app installers are
-follow-up work. PDF import is
-out of scope for now. No server or account is required.
+follow-up work. PDF import is experimental and supports selectable-text chord
+charts in one column or two clearly separated columns with section headers.
+OCR and musical notation recognition are not supported.
+No server or account is required.
 
 Songs use standard ChordPro rather than a proprietary format. Song metadata can
 live in directives (title, artist, key, etc.); recent-file history and application
