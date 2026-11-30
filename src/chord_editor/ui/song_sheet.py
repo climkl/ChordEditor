@@ -34,7 +34,7 @@ class SongSheet(QWidget):
         self.setFont(QFont(family))
         # Explicit family rules survive the application's font-size stylesheet.
         escaped_family = family.replace("\\", "\\\\").replace('"', '\\"')
-        self.setStyleSheet('QLineEdit#lyricText, QLineEdit#sectionHeader, QLineEdit#songTitle, QPushButton#chord '
+        self.setStyleSheet('QLineEdit#lyricText, QLineEdit#sectionHeader, QLineEdit#songTitle, QPushButton#chord, QLineEdit#inlineChordEditor '
                           + '{ font-family: "' + escaped_family + '"; }')
         self.drag_token = uuid4().hex
         self.reorder_timer = QTimer(self)
@@ -125,9 +125,9 @@ class SongSheet(QWidget):
             self.connect_history(header)
             header_row.addWidget(header, 1)
             count = sum(isinstance(row, LyricLine) and bool(row.text or row.chords) for _, row in block.rows)
-            label = QLabel(f"{count} {'line' if count == 1 else 'lines'}")
-            label.setObjectName("lineCount")
-            header_row.addWidget(label)
+            count_label = QLabel(f"{count} {'line' if count == 1 else 'lines'}")
+            count_label.setObjectName("lineCount")
+            header_row.addWidget(count_label)
             header_row.addWidget(card.remove_button)
             card.remove_button.clicked.connect(lambda checked=False, item=block: self.remove_block(item))
             card_layout.addLayout(header_row)
@@ -141,6 +141,7 @@ class SongSheet(QWidget):
                     grip.drag_requested.connect(lambda pos=index, handle=grip: self.drag_lines(pos, handle))
                     widget = row_frame.lyric
                     widget.changed.connect(self.changed.emit)
+                    widget.changed.connect(lambda item=block, counter=count_label: self.update_line_count(item, counter))
                     widget.lane.chord_drag_started.connect(lambda chord, point, source=line: self.begin_chord_drag(source, chord, point))
                     widget.lane.chord_drag_moved.connect(self.update_chord_drag)
                     widget.lane.chord_drag_finished.connect(self.finish_chord_drag)
@@ -172,6 +173,10 @@ class SongSheet(QWidget):
         content_row.addStretch()
         outer.addLayout(content_row)
         outer.addStretch()
+
+    def update_line_count(self, block, label):
+        count = sum(isinstance(row, LyricLine) and bool(row.text or row.chords) for _, row in block.rows)
+        label.setText(f"{count} {'line' if count == 1 else 'lines'}")
 
     def row_rect(self, widget):
         return QRect(widget.mapTo(self, QPoint()), widget.size())
@@ -307,8 +312,8 @@ class SongSheet(QWidget):
         for row in self.line_rows.values():
             rect = self.row_rect(row)
             lyric = row.lyric
-            x = lyric.editor.mapFromGlobal(global_point).x()
-            if rect.top() <= point.y() <= rect.bottom() and 0 <= x <= lyric.editor.width():
+            x = lyric.lane.mapFromGlobal(global_point).x()
+            if rect.top() <= point.y() <= rect.bottom() and 0 <= x <= lyric.lane.width():
                 return lyric.lane, lyric.lane.anchor_at(x)
         return None
 

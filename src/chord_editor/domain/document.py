@@ -14,6 +14,28 @@ class LyricLine:
     text: str = ""
     chords: list[Chord] = field(default_factory=list)
 
+    @property
+    def is_chord_only(self) -> bool:
+        """Whitespace and bar markers carry no sung lyrics."""
+        return bool(self.chords) and not self.text.strip(" \t|:")
+
+    def chord_only_tokens(self) -> list[Chord | str]:
+        """Read chords and bar markers in character-boundary order."""
+        anchors: dict[int, list[Chord]] = {}
+        for chord in self.chords:
+            anchors.setdefault(chord.offset, []).append(chord)
+        tokens: list[Chord | str] = []
+        marker = ""
+        for offset in range(len(self.text) + 1):
+            if offset in anchors or offset == len(self.text) or self.text[offset].isspace():
+                if marker:
+                    tokens.append(marker)
+                    marker = ""
+                tokens.extend(anchors.get(offset, []))
+            if offset < len(self.text) and not self.text[offset].isspace():
+                marker += self.text[offset]
+        return tokens
+
     def replace_text(self, new_text: str) -> None:
         """Map a single contiguous edit; deleted anchors stay at its boundary."""
         old = self.text

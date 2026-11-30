@@ -102,7 +102,27 @@ class PrintLayout:
             start = end
         return ranges
 
+    def chord_only_rows(self, line: LyricLine):
+        if not self.options.include_chords:
+            return []
+        rows = []
+        tokens = []
+        x = 0.0
+        for token in line.chord_only_tokens():
+            symbol = token if isinstance(token, str) else token.symbol
+            width = self.metrics["chord"].horizontalAdvance(symbol)
+            if tokens and x + width > self.column_width:
+                rows.append(PrintRow("", "lyric", self.line_height("chord") + 2, tokens))
+                tokens, x = [], 0.0
+            tokens.append((x, symbol))
+            x += width + 8
+        if tokens:
+            rows.append(PrintRow("", "lyric", self.line_height("chord") + 2, tokens))
+        return rows
+
     def lyric_rows(self, line: LyricLine):
+        if line.is_chord_only:
+            return self.chord_only_rows(line)
         rows = []
         ranges = [(start, end, end == len(line.text)) for start, end in self.text_ranges(line.text, self.column_width)]
         while ranges:

@@ -159,6 +159,25 @@ def _is_metadata(text: str) -> bool:
     return bool(re.match(r"(?:Key\s*:|CCLI\b|©|Copyright\b|Page\s+\d)", text, re.I))
 
 
+def _instrumental(text: str) -> LyricLine | None:
+    if "|" not in text:
+        return None
+    tokens = list(re.finditer(r"[|:]+|[^\s|:]+", text))
+    if not all(re.fullmatch(r"[|:]+", item[0]) or CHORD.fullmatch(item[0]) for item in tokens):
+        return None
+    line = LyricLine()
+    previous = 0
+    for item in tokens:
+        line.text += text[previous:item.start()]
+        if CHORD.fullmatch(item[0]):
+            line.chords.append(Chord(len(line.text), item[0]))
+        else:
+            line.text += item[0]
+        previous = item.end()
+    line.text += text[previous:]
+    return line if line.chords else None
+
+
 def _append_page(song: Song, rows: list[Row], *, first_page: bool) -> None:
     title_index = None
     if first_page and rows:
@@ -186,6 +205,8 @@ def _append_page(song: Song, rows: list[Row], *, first_page: bool) -> None:
                 song.lines.append(Directive(f"{{key: {normalize_key(key[1])}}}"))
             except ValueError:
                 song.lines.append(LyricLine(row.text))
+        elif (instrumental := _instrumental(row.text)) is not None:
+            song.lines.append(instrumental)
         elif row.is_chords:
             following = rows[index + 1] if index + 1 < len(rows) else None
             # Never pair across pages, headings, metadata, or a large gap.

@@ -165,7 +165,8 @@ class PdfImportTests(unittest.TestCase):
                                            'Second verse line', 'Second chorus line', '| G | F |',
                                            'Bridge lyric', 'Last lyric']):
             lyrics = [line for _, line in block.rows if isinstance(line, LyricLine) and line.text]
-            self.assertEqual(lyrics[0].text, expected)
+            actual = ' '.join(item if isinstance(item, str) else item.symbol for item in lyrics[0].chord_only_tokens()) if lyrics[0].is_chord_only else lyrics[0].text
+            self.assertEqual(actual, expected)
         self.assertEqual(blocks[0].rows[0][1].chords, [Chord(0, 'C')])
         self.assertEqual(blocks[4].rows[0][1].chords, [Chord(0, 'G')])
         text = [line.text for line in song.lines if isinstance(line, LyricLine)]
@@ -199,8 +200,8 @@ class PdfImportTests(unittest.TestCase):
                            (40, 650, 12, 'INSTRUMENTAL'), (40, 630, 12, '| G | C |')]])
         blocks = section_blocks(song)
         self.assertEqual([block.name for block in blocks], ['Turnaround', 'Instrumental'])
-        self.assertEqual(blocks[0].rows[0][1], LyricLine('| C | F |'))
-        self.assertEqual(blocks[1].rows[0][1], LyricLine('| G | C |'))
+        self.assertEqual(blocks[0].rows[0][1], LyricLine('|  |  |', [Chord(2, 'C'), Chord(5, 'F')]))
+        self.assertEqual(blocks[1].rows[0][1], LyricLine('|  |  |', [Chord(2, 'G'), Chord(5, 'C')]))
 
 
 if __name__ == "__main__":

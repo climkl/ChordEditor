@@ -302,3 +302,35 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual(path.read_text(encoding="utf-8"), "[G]Sing together")
             QTest.keyClick(self.window.session_tabs, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
             self.assertEqual(chordpro.dumps(session.song), "[G]Sing")
+
+    def test_keyboard_undo_redo_after_chord_only_entry_stays_in_active_session(self):
+        first = self.window.load_document('[F]Keep this song')
+        first_before = chordpro.dumps(first.song)
+        second = self.window.load_document('{comment: Intro}\n')
+        self.window.show()
+        self.window.activateWindow()
+        QTest.qWait(self.app.doubleClickInterval() + 80)
+        row = second.findChild(LyricLineWidget)
+        for symbol in ('C', 'G/B'):
+            row.lane.edit_chord(None)
+            QTest.keyClicks(row.lane.inline_editor, symbol)
+            QTest.keyClick(row.lane.inline_editor, Qt.Key.Key_Return)
+        self.app.processEvents()
+        self.assertIs(self.app.focusWidget(), row.lane)
+        QTest.keyClick(self.app.focusWidget(), Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+        self.app.processEvents()
+        self.assertEqual(chordpro.dumps(second.song), '{comment: Intro}\n[C]')
+        # An untouched chord editor has no local redo; route to song redo.
+        row = second.findChild(LyricLineWidget)
+        row.lane.edit_chord(row.line.chords[0])
+        QTest.keyClick(row.lane.inline_editor, Qt.Key.Key_Z,
+                       Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
+        self.app.processEvents()
+        self.assertEqual(chordpro.dumps(second.song), '{comment: Intro}\n[C][G/B]')
+        for _ in range(2):
+            QTest.keyClick(self.app.focusWidget(), Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+            self.app.processEvents()
+        self.assertEqual(chordpro.dumps(second.song), '{comment: Intro}\n')
+        self.assertFalse(second.findChild(LyricLineWidget).editor.isHidden())
+        self.assertEqual(chordpro.dumps(first.song), first_before)
+        self.assertFalse(first.history)

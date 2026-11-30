@@ -1,0 +1,173 @@
+"""Chord-only rows remain real chords throughout editing and export."""
+import os
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QFileDialog, QLabel
+
+from chord_editor.domain.document import Chord, LyricLine
+from chord_editor.services import chordpro
+from chord_editor.ui.editor_session import EditorSession
+from chord_editor.ui.lyric_line import LyricLineWidget
+from chord_editor.ui.print_layout import PrintLayout, ExportOptions
+
+
+class ChordOnlyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.window = EditorSession("{key: C}\n{comment: Intro}\n")
+        self.window.show()
+        self.app.processEvents()
+
+    def tearDown(self):
+        self.window.dirty = False
+        self.window.close()
+        self.window.deleteLater()
+        self.app.processEvents()
+
+    def row(self):
+        return self.window.findChild(LyricLineWidget)
+
+    def add_chord(self, symbol):
+        lane = self.row().lane
+        lane.edit_chord(None, len(lane.line.text))
+        QTest.keyClicks(lane.inline_editor, symbol)
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Return)
+        self.app.processEvents()
+
+    def test_first_chord_collapses_empty_lyrics_and_plus_appends_in_order(self):
+        row = self.row()
+        self.assertFalse(row.editor.isHidden())
+        self.add_chord("C")
+        self.assertTrue(row.editor.isHidden())
+        self.assertTrue(row.line.is_chord_only)
+        self.assertEqual(self.window.findChild(QLabel, "lineCount").text(), "1 line")
+        self.assertEqual(row.line.text, "")
+        row.lane.set_hovered(True)
+        self.assertTrue(row.lane.append_button.isVisible())
+        row.lane.append_button.click()
+        self.assertGreater(row.lane.inline_editor.x(), row.lane.buttons[0].x())
+        QTest.keyClicks(row.lane.inline_editor, "G/B")
+        QTest.keyClick(row.lane.inline_editor, Qt.Key.Key_Return)
+        self.assertEqual(row.line.chords, [Chord(0, "C"), Chord(0, "G/B")])
+        self.assertGreater(row.lane.buttons[1].x(), row.lane.buttons[0].geometry().right())
+        self.assertEqual(chordpro.loads(chordpro.dumps(self.window.song)), self.window.song)
+        self.window.undo()
+        self.assertEqual(self.row().line.chords, [Chord(0, "C")])
+        self.window.undo()
+        self.assertFalse(self.row().editor.isHidden())
+
+    def test_lyrics_can_be_added_later_and_removing_last_chord_restores_blank_row(self):
+        self.add_chord("C")
+        row = self.row()
+        row.lane.lyrics_button.click()
+        self.assertTrue(row.editor.isVisible())
+        QTest.keyClicks(row.editor, "Sing")
+        self.assertFalse(row.line.is_chord_only)
+        self.assertEqual(row.line.text, "Sing")
+        self.window.undo()
+        # Undo each lyric edit until only the original chord remains.
+        while self.row().line.text:
+            self.window.undo()
+        row = self.row()
+        self.assertTrue(row.editor.isHidden())
+        row.lane.edit_chord(row.line.chords[0])
+        row.lane.inline_editor.clear()
+        row.lane.finish_edit(True)
+        self.assertFalse(row.editor.isHidden())
+        self.assertEqual(row.line, LyricLine())
+
+    def test_pending_chord_commits_on_save_and_transpose_remains_undoable(self):
+        self.add_chord("C")
+        lane = self.row().lane
+        lane.append_button.click()
+        lane.inline_editor.setText("G/B")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "intro.cho"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+                self.assertTrue(self.window.save_song())
+            self.assertEqual(chordpro.loads(path.read_text(encoding="utf-8")), self.window.song)
+        original = chordpro.dumps(self.window.song)
+        self.window.transpose_by(1)
+        self.assertEqual([c.symbol for c in self.row().line.chords], ["Db", "Ab/C"])
+        self.window.undo()
+        self.assertEqual(chordpro.dumps(self.window.song), original)
+        self.assertTrue(self.row().editor.isHidden())
+
+    def test_bar_markers_and_chords_share_one_lane_and_font(self):
+        self.window.load_document("| [C] | [F2] | [G/B] |")
+        row = self.row()
+        self.assertTrue(row.editor.isHidden())
+        tokens = row.line.chord_only_tokens()
+        self.assertEqual([item if isinstance(item, str) else item.symbol for item in tokens],
+                         ["|", "C", "|", "F2", "|", "G/B", "|"])
+        self.assertEqual(len(row.lane._markers), 4)
+        self.assertEqual(len(row.lane.buttons), 3)
+        self.assertTrue(all(button.font() == row.lane.buttons[0].font() for button in row.lane.buttons))
+        self.assertEqual(chordpro.loads(chordpro.dumps(self.window.song)), self.window.song)
+
+    def test_chord_only_pdf_rows_use_chord_font_wrap_and_hide_in_lyrics_only_export(self):
+        self.window.load_document("{comment: Intro}\n" + "[F#m7/C#]" * 50)
+        layout = PrintLayout(self.window.song, ExportOptions(columns=2))
+        rows = [row for page in layout.pages for _, _, row in page if row.kind != "section"]
+        self.assertGreater(len(rows), 1)
+        self.assertEqual([symbol for row in rows for _, symbol in row.chords], ["F#m7/C#"] * 50)
+        for row in rows:
+            self.assertEqual(row.text, "")
+            self.assertEqual(row.height, layout.line_height("chord") + 2)
+            for x, symbol in row.chords:
+                self.assertLessEqual(x + layout.metrics["chord"].horizontalAdvance(symbol), layout.column_width)
+        plain = PrintLayout(self.window.song, ExportOptions(include_chords=False))
+        self.assertFalse(any(row.chords or row.kind == "lyric" for page in plain.pages for _, _, row in page))
+
+    def test_drag_between_chord_only_and_lyric_rows_preserves_symbol_and_undo(self):
+        from PySide6.QtCore import QPoint
+        self.window.load_document("[C][G/B]\nSing together")
+        self.app.processEvents()
+        sheet = self.window.scroll.widget()
+        source = self.window.song.lines[0]
+        target = self.window.song.lines[1]
+        chord = source.chords[1]
+        lane = sheet.line_rows[1].lyric.lane
+        point = lane.mapToGlobal(QPoint(lane.editor.anchor_x(5), 10))
+        sheet.begin_chord_drag(source, chord, point)
+        sheet.finish_chord_drag(point)
+        self.app.processEvents()
+        self.assertEqual(target.chords, [Chord(5, 'G/B')])
+        self.assertEqual(source.chords, [Chord(0, 'C')])
+        self.window.undo()
+        self.assertEqual(chordpro.dumps(self.window.song), '[C][G/B]\nSing together')
+        self.assertTrue(self.row().editor.isHidden())
+
+    def test_ctrl_z_from_unchanged_inline_chord_uses_song_history(self):
+        self.window.activateWindow()
+        self.add_chord('C')
+        self.add_chord('G')
+        lane = self.row().lane
+        lane.edit_chord(lane.line.chords[-1])
+        field = lane.inline_editor
+        self.assertFalse(field.isUndoAvailable())
+        QTest.keyClick(field, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+        self.app.processEvents()
+        self.assertEqual(self.row().line.chords, [Chord(0, 'C')])
+
+    def test_ctrl_z_and_redo_on_chord_draft_keep_local_text_history(self):
+        self.add_chord('C')
+        self.row().lane.append_button.click()
+        field = self.row().lane.inline_editor
+        QTest.keyClicks(field, 'G/B')
+        QTest.keyClick(field, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(field.text(), '')
+        self.assertEqual(self.row().line.chords, [Chord(0, 'C')])
+        QTest.keyClick(field, Qt.Key.Key_Y, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(field.text(), 'G/B')
+        QTest.keyClick(field, Qt.Key.Key_Return)
+        self.assertEqual(self.row().line.chords, [Chord(0, 'C'), Chord(0, 'G/B')])
