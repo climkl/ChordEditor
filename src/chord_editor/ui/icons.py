@@ -17,6 +17,7 @@ def toolbar_icon(name: str) -> QIcon:
                         Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
     paths = {
         "code": [[(15, 14), (5, 24), (15, 34)], [(33, 14), (43, 24), (33, 34)], [(28, 10), (20, 38)]],
+        "refresh": [[(31, 8), (39, 16), (39, 5)]],
         "enharmonic": [],
         "flat": [],
         "sharp": [[(18, 7), (15, 41)], [(32, 5), (29, 39)], [(9, 20), (39, 14)], [(8, 32), (38, 26)]],
@@ -46,6 +47,11 @@ def toolbar_icon(name: str) -> QIcon:
     for path in paths[name]:
         for start, end in zip(path, path[1:]):
             painter.drawLine(QPointF(*start), QPointF(*end))
+    if name == "refresh":
+        arc = QPainterPath()
+        arc.arcMoveTo(8, 8, 32, 32, 30)
+        arc.arcTo(8, 8, 32, 32, 30, 300)
+        painter.drawPath(arc)
     if name in ("enharmonic", "flat"):
         flat = QPainterPath(QPointF(19, 7))
         flat.lineTo(19, 40)

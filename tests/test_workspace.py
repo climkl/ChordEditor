@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QWidget
@@ -26,7 +26,12 @@ class WorkspaceTests(unittest.TestCase):
         cls.app.setApplicationName("ChordEditorTests")
 
     def setUp(self):
-        self.window = MainWindow()
+        self.settings_folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.settings_folder.cleanup)
+        settings = QSettings(str(Path(self.settings_folder.name) / "settings.ini"),
+                             QSettings.Format.IniFormat)
+        with patch("chord_editor.ui.main_window.QSettings", return_value=settings):
+            self.window = MainWindow()
 
     def tearDown(self):
         for session in self.window.sessions():
@@ -134,6 +139,52 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(session.source.toPlainText(), "[Cm")
         self.assertTrue(session.source_toggle.isChecked())
         self.assertTrue(session.dirty)
+
+    def test_refresh_marks_missing_paths_without_removing_history_and_recovers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            available = Path(folder) / "available.cho"
+            missing = Path(folder) / "missing.cho"
+            available.touch()
+            paths = [str(available), str(missing)]
+            settings = self.window.settings
+            settings.setValue("recent_files", paths)
+            home = self.window.start_page
+
+            home.refresh_button.click()
+
+            self.assertEqual([home.recent_list.item(i).data(Qt.ItemDataRole.UserRole)
+                              for i in range(home.recent_list.count())], paths)
+            saved = QSettings(settings.fileName(), QSettings.Format.IniFormat)
+            self.assertEqual(saved.value("recent_files", [], type=list), paths)
+            missing_item = home.recent_list.item(1)
+            self.assertIn("missing", missing_item.text())
+            self.assertEqual(missing_item.foreground().color().name(), "#b42318")
+            self.assertIn("File not found", missing_item.toolTip())
+            self.assertIn(str(missing), missing_item.toolTip())
+            self.assertFalse(home.refresh_button.icon().isNull())
+            self.assertEqual(home.refresh_button.text(), "")
+            self.assertIn("recheck", home.refresh_button.toolTip())
+            self.assertEqual(self.window.session_tabs.count(), 0)
+
+            missing.touch()
+            home.refresh_button.click()
+            self.assertEqual(home.recent_list.item(1).text(), missing.name)
+            self.assertNotIn("File not found", home.recent_list.item(1).toolTip())
+            self.assertNotEqual(home.recent_list.item(1).foreground().color().name(), "#b42318")
+            self.assertEqual(settings.value("recent_files", [], type=list), paths)
+
+    def test_startup_keeps_missing_recent_entries(self):
+        paths = ["unavailable-song.cho"]
+        self.window.settings.setValue("recent_files", paths)
+        with patch("chord_editor.ui.main_window.QSettings", return_value=self.window.settings):
+            other = MainWindow()
+        try:
+            self.assertEqual(other.start_page.recent_list.count(), 1)
+            self.assertEqual(other.settings.value("recent_files", [], type=list), paths)
+            self.assertIn("File not found", other.start_page.recent_list.item(0).toolTip())
+        finally:
+            other.close()
+            other.deleteLater()
 
     def test_returning_home_clears_recent_file_selection_and_focus(self):
         home = self.window.start_page

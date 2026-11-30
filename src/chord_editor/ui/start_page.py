@@ -1,9 +1,13 @@
 """The entry screen, before a document is opened or imported."""
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from pathlib import Path
 
-from PySide6.QtWidgets import QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor
+
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QToolButton, QVBoxLayout, QWidget
+
+from chord_editor.ui.icons import toolbar_icon
 
 
 class StartPage(QWidget):
@@ -11,6 +15,7 @@ class StartPage(QWidget):
     import_requested = Signal()
     new_requested = Signal()
     recent_requested = Signal(str)
+    refresh_requested = Signal()
 
     def __init__(self):
         super().__init__()
@@ -41,7 +46,22 @@ class StartPage(QWidget):
         layout.addWidget(self.new_button, alignment=Qt.AlignmentFlag.AlignHCenter)
         self.recent_label = QLabel("Recent songs")
         self.recent_label.setObjectName("recentHeading")
-        layout.addWidget(self.recent_label, alignment=Qt.AlignmentFlag.AlignHCenter)
+        recent_header = QWidget()
+        recent_header.setFixedWidth(430)
+        recent_row = QHBoxLayout(recent_header)
+        recent_row.setContentsMargins(0, 0, 0, 0)
+        recent_row.addWidget(self.recent_label)
+        recent_row.addStretch()
+        self.refresh_button = QToolButton()
+        self.refresh_button.setObjectName("editorTool")
+        self.refresh_button.setIcon(toolbar_icon("refresh"))
+        self.refresh_button.setIconSize(QSize(20, 20))
+        self.refresh_button.setFixedSize(30, 30)
+        self.refresh_button.setToolTip("Refresh recent songs and recheck file availability")
+        self.refresh_button.setAccessibleName("Refresh recent songs")
+        self.refresh_button.clicked.connect(lambda checked=False: self.refresh_requested.emit())
+        recent_row.addWidget(self.refresh_button)
+        layout.addWidget(recent_header, alignment=Qt.AlignmentFlag.AlignHCenter)
         self.recent_list = QListWidget()
         self.recent_list.setObjectName("recentSongs")
         self.recent_list.setFixedSize(430, 110)
@@ -60,6 +80,11 @@ class StartPage(QWidget):
         for filename in paths:
             item = QListWidgetItem(Path(filename).name)
             item.setData(Qt.ItemDataRole.UserRole, filename)
+            if Path(filename).is_file():
+                item.setToolTip(filename)
+            else:
+                item.setText(f"{Path(filename).name} (missing)")
+                item.setForeground(QColor("#b42318"))
+                item.setToolTip(f"File not found\n{filename}")
             self.recent_list.addItem(item)
-        self.recent_label.setVisible(bool(paths))
         self.recent_list.setVisible(bool(paths))

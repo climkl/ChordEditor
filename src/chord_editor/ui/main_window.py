@@ -82,6 +82,7 @@ class MainWindow(QMainWindow):
         self.start_page.open_requested.connect(self.open_song)
         self.start_page.import_requested.connect(self.import_text)
         self.start_page.new_requested.connect(self.new_song)
+        self.start_page.refresh_requested.connect(self.refresh_recents)
         self.start_page.recent_requested.connect(lambda filename: self.open_song(path=Path(filename)))
         for label, shortcut, callback in (
             ('Feature guide', QKeySequence('F1'), self.show_help),
@@ -227,6 +228,7 @@ class MainWindow(QMainWindow):
         self.refresh_recents()
 
     def refresh_recents(self):
+        self.settings.sync()
         self.start_page.set_recent_files(self.settings.value('recent_files', [], type=list))
 
     def close_active_session(self):
