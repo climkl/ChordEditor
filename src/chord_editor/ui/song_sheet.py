@@ -19,6 +19,7 @@ from chord_editor.ui.section_divider import SectionDivider
 from chord_editor.ui.fonts import font_family
 from chord_editor.ui.chord_text import chord_html
 from chord_editor.ui.hover_actions import HoverFrame
+from chord_editor.ui.song_description import SongDescription
 
 
 class SongSheet(QWidget):
@@ -35,7 +36,7 @@ class SongSheet(QWidget):
         self.setFont(QFont(family))
         # Explicit family rules survive the application's font-size stylesheet.
         escaped_family = family.replace("\\", "\\\\").replace('"', '\\"')
-        self.setStyleSheet('QLineEdit#lyricText, QLineEdit#sectionHeader, QLineEdit#songTitle, QPushButton#chord, QLineEdit#inlineChordEditor '
+        self.setStyleSheet('QLineEdit#lyricText, QLineEdit#sectionHeader, QLineEdit#songTitle, QPushButton#chord, QLineEdit#inlineChordEditor, QTextEdit#songDescription, QTextEdit#songFooter '
                           + '{ font-family: "' + escaped_family + '"; }')
         self.drag_token = uuid4().hex
         self.reorder_timer = QTimer(self)
@@ -92,6 +93,10 @@ class SongSheet(QWidget):
         title.editingFinished.connect(lambda: self.rename_title(title.text()))
         self.connect_history(title)
         layout.addWidget(title)
+        self.description = SongDescription(song.description)
+        self.description.changed.connect(self.change_description)
+        self.connect_history(self.description)
+        layout.addWidget(self.description)
         for block in section_blocks(song):
             # Blank separator lines remain in the source but don't create empty cards.
             if block.header_index is None and all(isinstance(row, LyricLine) and not row.text and not row.chords
@@ -174,6 +179,46 @@ class SongSheet(QWidget):
         content_row.addStretch()
         outer.addLayout(content_row)
         outer.addStretch()
+        footer_content = QWidget()
+        footer_content.setMaximumWidth(880)
+        footer_content.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
+        footer_layout = QVBoxLayout(footer_content)
+        footer_layout.setContentsMargins(0, 16, 0, 0)
+        footer_layout.setSpacing(8)
+        rule = QFrame()
+        rule.setObjectName("songFooterRule")
+        rule.setFixedHeight(1)
+        footer_layout.addWidget(rule)
+        self.footer = SongDescription(song.footer, footer=True)
+        self.footer.changed.connect(self.change_footer)
+        self.connect_history(self.footer)
+        self.footer_reveal_timer = QTimer(self)
+        self.footer_reveal_timer.setSingleShot(True)
+        self.footer_reveal_timer.timeout.connect(self.reveal_footer)
+        self.footer.add_button.clicked.connect(lambda: self.footer_reveal_timer.start(0))
+        footer_layout.addWidget(self.footer)
+        footer_row = QHBoxLayout()
+        footer_row.setContentsMargins(0, 0, 0, 0)
+        footer_row.addWidget(footer_content, 1)
+        footer_row.addStretch()
+        outer.addLayout(footer_row)
+
+    def reveal_footer(self):
+        parent = self.parentWidget()
+        while parent and not isinstance(parent, QScrollArea):
+            parent = parent.parentWidget()
+        if parent:
+            parent.ensureWidgetVisible(self.footer.editor, 20, 20)
+
+    def change_footer(self, text):
+        if text != self.song.footer:
+            self.song.footer = text
+            self.changed.emit()
+
+    def change_description(self, text):
+        if text != self.song.description:
+            self.song.description = text
+            self.changed.emit()
 
     def update_line_count(self, block, label):
         count = sum(isinstance(row, LyricLine) and bool(row.text or row.chords) for _, row in block.rows)

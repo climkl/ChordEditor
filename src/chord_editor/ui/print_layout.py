@@ -55,7 +55,7 @@ class PrintLayout:
         self.column_width = (self.width - self.margin * 2 - self.gutter * (options.columns - 1)) / options.columns
         self.fonts = {}
         family = font_family(song)
-        for kind, size, bold in (("lyric", 11, False), ("chord", 9, True), ("section", 11, True), ("title", 20, True), ("meta", 9, False)):
+        for kind, size, bold in (("lyric", 11, False), ("chord", 9, True), ("section", 11, True), ("title", 20, True), ("meta", 9, False), ("footer", 8, False)):
             font = QFont(family)
             font.setPixelSize(max(6, round(size * options.scale / 100)))
             font.setBold(bold)
@@ -71,6 +71,15 @@ class PrintLayout:
         self.title_lines = self.wrap_text(self.title, self.width - self.margin * 2, "title")
         self.body_top = self.margin + len(self.title_lines) * self.line_height("title") + (20 if self.key else 10) + 12
         self.bottom = self.height - self.margin - 18
+        self.footer_lines: list[str] = []
+        if song.footer:
+            for paragraph in song.footer.split("\n"):
+                self.footer_lines.extend(self.wrap_text(paragraph, self.width - self.margin * 2, "footer"))
+        self.footer_top = self.bottom - len(self.footer_lines) * self.line_height("footer")
+        if self.footer_lines:
+            self.bottom = self.footer_top - 12
+            if self.bottom - self.body_top < 50:
+                raise ValueError("The footer is too long to fit on each page. Shorten the footer or reduce the export scale.")
         self.pages: list[list[tuple[float, float, PrintRow]]] = [[]]
         self.paginate(song)
 
@@ -166,6 +175,12 @@ class PrintLayout:
         if capacity < 50:
             raise ValueError("The title is too long to fit on the page at this scale.")
         groups = []
+        if song.description:
+            description_rows = []
+            for paragraph in song.description.split("\n"):
+                for text in self.wrap_text(paragraph, self.column_width, "meta"):
+                    description_rows.append(PrintRow(text, "meta", self.line_height("meta") + 2, []))
+            groups.append(description_rows)
         for block in section_blocks(song):
             rows = []
             if block.header_index is not None:
@@ -239,6 +254,16 @@ class PrintLayout:
             painter.setFont(self.fonts[row.kind])
             painter.drawText(QPointF(x, y + self.metrics[row.kind].ascent()), row.text)
             painter.restore()
+        if self.footer_lines:
+            painter.setPen(QColor("#dce3df"))
+            painter.drawLine(QPointF(self.margin, self.footer_top - 6),
+                             QPointF(self.width - self.margin, self.footer_top - 6))
+            painter.setFont(self.fonts["footer"])
+            painter.setPen(QColor("#667085"))
+            footer_y = self.footer_top
+            for text in self.footer_lines:
+                painter.drawText(QPointF(self.margin, footer_y + self.metrics["footer"].ascent()), text)
+                footer_y += self.line_height("footer")
         painter.setFont(self.fonts["meta"])
         painter.setPen(QColor("#667085"))
         painter.drawText(QRectF(self.margin, self.height - self.margin, self.width - self.margin * 2, 16),

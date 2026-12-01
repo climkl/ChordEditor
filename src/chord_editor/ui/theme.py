@@ -109,6 +109,16 @@ def apply_theme(app: QApplication) -> None:
         QFrame#sectionCard[remove_hover="true"] QLineEdit#lyricText,
         QFrame#sectionCard[remove_hover="true"] QLineEdit#sectionHeader { background: transparent; border-color: transparent; }
         QLabel#sheetHint, QLabel#lineCount { color: #667085; font-size: 12px; }
+        QTextEdit#songDescription, QTextEdit#songFooter {
+            color: #667085; background: transparent; font-size: 14px;
+            border: 1px solid transparent; border-radius: 4px; padding: 4px;
+        }
+        QTextEdit#songDescription:hover, QTextEdit#songFooter:hover { background: #f6f8f7; }
+        QTextEdit#songDescription:focus, QTextEdit#songFooter:focus { background: #ffffff; border-color: #98b8ac; }
+        QToolButton#addDescription, QToolButton#addFooter { color: #667085; background: transparent; border: 0; padding: 3px; }
+        QToolButton#addDescription:hover, QToolButton#addFooter:hover { color: #145b48; background: #edf7f2; }
+        QFrame#songFooterRule { background: #dce3df; border: 0; }
+        QLabel#footerCaption { color: #667085; font-size: 12px; }
         QLabel#sourceError { color: #963b32; background: #fff0ed; padding: 10px 16px; border-top: 1px solid #edc0b9; }
         QToolButton#removeItem { background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 0; }
         QToolButton#removeItem:hover { background: #fce8e6; border-color: #dba39d; }

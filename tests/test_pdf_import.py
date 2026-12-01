@@ -102,13 +102,16 @@ class PdfImportTests(unittest.TestCase):
         self.assertEqual(song.lines[1], LyricLine("", [Chord(0, "C")]))
         self.assertEqual(song.lines[2].text, "Written by someone")
         self.assertEqual(song.lines[3], LyricLine("", [Chord(0, "G")]))
-        self.assertEqual(song.lines[4].text, "CCLI Song No. 12345")
+        self.assertEqual(song.footer, "CCLI Song No. 12345")
+        self.assertEqual(song.description, "")
+        self.assertFalse(any(isinstance(line, LyricLine) and 'CCLI' in line.text for line in song.lines))
 
     def test_unknown_rows_and_invalid_key_survive_as_literal_text(self):
         song = self.load([[(72, 720, 12, "[notes] {keep} #literal"),
                            (72, 700, 12, "C mystery G"), (72, 680, 12, "Key: unknown")]])
         self.assertEqual([line.text for line in song.lines[1:]],
-                         ["[notes] {keep} #literal", "C mystery G", "Key: unknown"])
+                         ["[notes] {keep} #literal", "C mystery G"])
+        self.assertEqual(song.description, "Key: unknown")
         self.assertTrue(all(not line.chords for line in song.lines[1:]))
 
     def test_mixed_text_and_image_only_pages_fail_without_partial_import(self):
@@ -170,9 +173,14 @@ class PdfImportTests(unittest.TestCase):
         self.assertEqual(blocks[0].rows[0][1].chords, [Chord(0, 'C')])
         self.assertEqual(blocks[4].rows[0][1].chords, [Chord(0, 'G')])
         text = [line.text for line in song.lines if isinstance(line, LyricLine)]
-        self.assertEqual(text.count('Original writer'), 1)
-        self.assertEqual(text.count('CCLI Song No. 12345'), 1)
-        self.assertEqual(text.count('Copyright details spanning the width of this original chart remain once'), 1)
+        notes = song.description.split('\n')
+        self.assertEqual(notes.count('Original writer'), 1)
+        footer = song.footer.split('\n')
+        self.assertEqual(footer.count('CCLI Song No. 12345'), 1)
+        self.assertEqual(footer.count('Copyright details spanning the width of this original chart remain once'), 1)
+        self.assertNotIn('CCLI Song No. 12345', notes)
+        self.assertNotIn('Original writer', text)
+        self.assertNotIn('CCLI Song No. 12345', text)
         self.assertNotIn('VERSE 1 CHORUS 2', text)
 
     def test_chords_never_attach_across_column_boundaries(self):
@@ -206,3 +214,24 @@ class PdfImportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_preamble_and_footer_become_separate_plain_text_fields(self):
+        song = self.load([[(40, 750, 20, 'Original song'),
+                           (40, 725, 9, 'Original writer | Guest writer'),
+                           (40, 708, 9, 'Key - C | Tempo - 53 | Time - 6/8'),
+                           (40, 680, 12, 'VERSE 1'), (40, 660, 12, 'C'),
+                           (40, 644, 12, 'Unaccompanied words also belong here'),
+                           (40, 620, 12, 'A lyric with no chord above it'),
+                           (40, 100, 9, 'CCLI Song No. 12345'),
+                           (40, 85, 9, 'For use solely under the original terms')]])
+        self.assertEqual(song.description.split('\n'),
+                         ['Original writer | Guest writer', 'Key - C | Tempo - 53 | Time - 6/8'])
+        self.assertEqual(song.footer.split('\n'),
+                         ['CCLI Song No. 12345', 'For use solely under the original terms'])
+        self.assertIn(Directive('{key: C}'), song.lines)
+        blocks = section_blocks(song)
+        self.assertEqual([block.name for block in blocks], ['Verse 1'])
+        lyrics = [line for line in song.lines if isinstance(line, LyricLine)]
+        self.assertEqual([line.text for line in lyrics],
+                         ['Unaccompanied words also belong here', 'A lyric with no chord above it'])
+        self.assertEqual(lyrics[0].chords, [Chord(0, 'C')])

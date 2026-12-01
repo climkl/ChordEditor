@@ -16,6 +16,7 @@ from pdfplumber.utils.text import LIGATURES
 
 from chord_editor.domain.document import Chord, Directive, LyricLine, Song
 from chord_editor.domain.metadata import normalize_key
+from chord_editor.domain.sections import section_name
 from chord_editor.services.pdf_sections import detect_pdf_heading as detect_heading
 
 
@@ -129,7 +130,7 @@ def _page_regions(page: Page) -> list[list[Row]]:
     top = min(row.top for group in labels for row in group)
     # Copyright/license rows span the page and must follow both columns.
     footer = next((row for row in rows if row.top > top
-                   and re.match(r"(?:CCLI\b|©|Copyright\b|Page\s+\d)", row.text, re.I)), None)
+                   and _is_footer(row.text)), None)
     bottom = footer.top if footer else page.bbox[3]
     body = [word for row in rows for word in row.words if top <= word.top < bottom]
     if any(word.x < middle < word.end for word in body):
@@ -156,7 +157,12 @@ def _title(row: Row) -> Directive | None:
 
 
 def _is_metadata(text: str) -> bool:
-    return bool(re.match(r"(?:Key\s*:|CCLI\b|©|Copyright\b|Page\s+\d)", text, re.I))
+    return bool(re.match(r"Key\s*[:\-–]", text, re.I)) or _is_footer(text)
+
+
+def _is_footer(text: str) -> bool:
+    return bool(re.match(r"(?:CCLI\b|©|Copyright\b|Page\s+\d|For use solely\b|All rights reserved\b)", text, re.I)
+                or re.fullmatch(r"\d+\s*/\s*\d+", text))
 
 
 def _instrumental(text: str) -> LyricLine | None:
@@ -178,8 +184,10 @@ def _instrumental(text: str) -> LyricLine | None:
     return line if line.chords else None
 
 
-def _append_page(song: Song, rows: list[Row], *, first_page: bool) -> None:
+def _append_page(song: Song, rows: list[Row], *, first_page: bool,
+                 notes: list[str], footers: list[str], collect_preamble: bool) -> None:
     title_index = None
+    footer_started = False
     if first_page and rows:
         first = rows[0]
         heights = [row.height for row in rows[1:]]
@@ -197,17 +205,25 @@ def _append_page(song: Song, rows: list[Row], *, first_page: bool) -> None:
             index += 1
             continue
         heading = detect_heading(row.text)
-        key = re.fullmatch(r"Key\s*:\s*(.+)", row.text, re.I)
-        if heading:
+        key = re.fullmatch(r"Key\s*[:\-–]\s*([^|]+)(\|.*)?", row.text, re.I)
+        if footer_started or _is_footer(row.text):
+            footers.append(row.text)
+            footer_started = True
+        elif heading:
+            collect_preamble = False
             song.lines.append(Directive(f"{{comment: {heading}}}"))
         elif key:
             try:
                 song.lines.append(Directive(f"{{key: {normalize_key(key[1])}}}"))
+                if key[2]:
+                    notes.append(row.text)
             except ValueError:
-                song.lines.append(LyricLine(row.text))
+                notes.append(row.text)
         elif (instrumental := _instrumental(row.text)) is not None:
+            collect_preamble = False
             song.lines.append(instrumental)
         elif row.is_chords:
+            collect_preamble = False
             following = rows[index + 1] if index + 1 < len(rows) else None
             # Never pair across pages, headings, metadata, or a large gap.
             if (following and not following.is_chords and not detect_heading(following.text)
@@ -221,6 +237,8 @@ def _append_page(song: Song, rows: list[Row], *, first_page: bool) -> None:
                 index += 1
             else:
                 song.lines.append(LyricLine("", [Chord(0, word.text) for word in row.words]))
+        elif collect_preamble:
+            notes.append(row.text)
         else:
             song.lines.append(LyricLine(row.text))
         index += 1
@@ -231,21 +249,38 @@ def import_pdf(path: Path) -> Song:
     title = path.stem.replace("{", "(").replace("}", ")").replace("\n", " ").replace("\r", " ")
     song = Song([Directive(f"{{title: {title}}}")])
     found_text = False
+    notes: list[str] = []
+    footer_blocks: list[str] = []
     try:
         with pdfplumber.open(path) as document:
             for number, page in enumerate(document.pages, 1):
                 regions = _page_regions(page)
                 if not any(regions) and page.images:
                     raise ValueError(f"Page {number} has no selectable text. Scanned PDFs need OCR, which is not supported yet.")
+                has_sections = any(detect_heading(row.text) for rows in regions for row in rows)
+                page_footers: list[str] = []
                 for rows in regions:
+                    # Pagination is layout, not a reusable footer note. Only
+                    # remove isolated page counters in the page's bottom band.
+                    rows = [row for row in rows if not (
+                        row.top >= page.height * .85
+                        and re.fullmatch(r"(?:Page\s+)?\d+\s*(?:/|of)\s*\d+", row.text, re.I))]
                     if rows:
                         if found_text:
                             song.lines.append(LyricLine())
-                        _append_page(song, rows, first_page=not found_text)
+                        collect_preamble = has_sections and not any(
+                            isinstance(line, Directive) and section_name(line.source) is not None for line in song.lines)
+                        _append_page(song, rows, first_page=not found_text,
+                                     notes=notes, footers=page_footers, collect_preamble=collect_preamble)
                         found_text = True
+                footer = "\n".join(page_footers)
+                if footer and footer not in footer_blocks:
+                    footer_blocks.append(footer)
                 page.close()
     except PdfminerException as error:
         raise ValueError("This PDF could not be read. It may be damaged or password-protected.") from error
     if not found_text:
         raise ValueError("This PDF has no selectable text. Scanned PDFs need OCR, which is not supported yet.")
+    song.description = "\n".join(notes)
+    song.footer = "\n\n".join(footer_blocks)
     return song

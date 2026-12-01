@@ -14,6 +14,8 @@ TOPICS = (
     HelpTopic('Start & song tabs', 'home', (
         ('Open a song', 'Choose Open existing file for ChordPro (.cho, .chopro, .chordpro), or pick a Recent song.'),
         ('Import lyrics', 'Import .txt or .docx as a new song. Your original stays untouched; pictures and formatting are skipped.'),
+        ('Song footer', 'At the bottom of the song, click + Add footer for copyright, licensing, or footer notes. Clear it and click away to collapse it. PDF imports separate footer text automatically; exported PDFs repeat the footer at the bottom of each page.'),
+        ('Song description', 'Below the title, click + Add description for plain-text notes, credits, or performance instructions. PDF header notes are imported here; copyright and licensing go into the separate footer. Clear it and click away to collapse it.'),
         ('Import a PDF chord chart', 'Choose Import document and a PDF with selectable text. Two clearly separated columns with section headers are read left column first, then right. Review recovered chord positions and retained text, then save as ChordPro. Scans need OCR and are not supported.'),
         ('Automatic headings', 'Import detects headings such as Verse and Chorus. An opening title line becomes the song name.'),
         ('Start from scratch', 'Choose Or start a blank song, then click the title to name it.'),

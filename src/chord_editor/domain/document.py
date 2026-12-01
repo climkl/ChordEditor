@@ -65,3 +65,5 @@ class Directive:
 @dataclass
 class Song:
     lines: list[LyricLine | Directive] = field(default_factory=list)
+    description: str = ""
+    footer: str = ""
