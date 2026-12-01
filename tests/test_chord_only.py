@@ -115,6 +115,37 @@ class ChordOnlyTests(unittest.TestCase):
         self.assertTrue(all(button.font() == row.lane.buttons[0].font() for button in row.lane.buttons))
         self.assertEqual(chordpro.loads(chordpro.dumps(self.window.song)), self.window.song)
 
+    def test_chord_only_controls_align_with_row_handle_after_lyric_transitions(self):
+        self.window.load_document("[A][E][B][E]")
+        self.app.processEvents()
+        frame = self.window.scroll.widget().line_rows[0]
+        row = frame.lyric
+
+        def assert_centered():
+            lane = row.lane
+            handle_center = frame.handle.geometry().center().y()
+            lane.set_hovered(True)
+            for control in [*lane.buttons, lane.append_button, lane.lyrics_button]:
+                center = control.mapTo(frame, control.rect().center()).y()
+                self.assertEqual(center, handle_center)
+            lane.edit_chord(lane.buttons[0].chord)
+            field = lane.inline_editor
+            self.assertLessEqual(abs(field.mapTo(frame, field.rect().center()).y() - handle_center), 1)
+            lane.finish_edit(False)
+
+        assert_centered()
+        row.show_lyrics()
+        QTest.keyClicks(row.editor, "Sing")
+        self.app.processEvents()
+        self.assertEqual(row.lane.height(), 29)
+        self.assertTrue(all(button.y() == 0 for button in row.lane.buttons))
+        row.editor.selectAll()
+        QTest.keyClick(row.editor, Qt.Key.Key_Backspace)
+        row.lane.setFocus()
+        QTest.qWait(1)
+        self.assertTrue(row.editor.isHidden())
+        assert_centered()
+
     def test_chord_only_interactions_do_not_preview_lyric_anchors(self):
         for source in ("[C][G]", "| [C] | [G] :|"):
             with self.subTest(source=source):

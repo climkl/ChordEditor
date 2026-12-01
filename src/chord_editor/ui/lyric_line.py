@@ -195,7 +195,7 @@ class ChordLane(QWidget):
             painter.setFont(self.buttons[0].font())
             painter.setPen(QColor("#145b48"))
             metrics = painter.fontMetrics()
-            baseline = (23 - metrics.height()) // 2 + metrics.ascent()
+            baseline = self.buttons[0].y() + (23 - metrics.height()) // 2 + metrics.ascent()
             for x, symbol in self._markers:
                 painter.drawText(x, baseline, symbol)
             painter.end()
@@ -228,6 +228,10 @@ class ChordLane(QWidget):
 
     def refresh(self):
         self.editor.ensurePolished()
+        # Lyric rows reserve space below the chords for anchor feedback.
+        # Standalone chords instead share a center with the 25px row handle.
+        self.setFixedHeight(25 if self.line.is_chord_only else 29)
+        chord_y = (self.height() - 23) // 2 if self.line.is_chord_only else 0
         self.set_hovered(self._hovered)
         existing = {id(button.chord): button for button in self.buttons}
         self.buttons = []
@@ -247,7 +251,7 @@ class ChordLane(QWidget):
             button.setText(chord.symbol)
             width = max(25, button.sizeHint().width())
             x = max(self.editor.anchor_x(chord.offset), last_right)
-            button.setGeometry(x, 0, width, 23)
+            button.setGeometry(x, chord_y, width, 23)
             button.show()
             self.buttons.append(button)
             last_right = x + width + 4
@@ -258,14 +262,14 @@ class ChordLane(QWidget):
             for token in self.line.chord_only_tokens():
                 if isinstance(token, Chord):
                     button = by_chord[id(token)]
-                    button.move(last_right, 0)
+                    button.move(last_right, chord_y)
                     last_right += button.width() + 8
                 else:
                     self._markers.append((last_right, token))
                     last_right += self.buttons[0].fontMetrics().horizontalAdvance(token) + 8
         self._sequence_end = last_right
-        self.append_button.move(last_right + 2, 0)
-        self.lyrics_button.move(last_right + 30, 0)
+        self.append_button.move(last_right + 2, chord_y)
+        self.lyrics_button.move(last_right + 30, chord_y)
         self.sync_sequence_controls()
         for button in existing.values():
             button.hide()
@@ -332,7 +336,8 @@ class ChordLane(QWidget):
             button = next((item for item in self.buttons if item.chord is self._edited_chord), None)
             x = button.x() if button else self._sequence_end
         x = max(0, min(x, self.width() - width))
-        field.setGeometry(x, 0, width, 24)
+        y = (self.height() - 24) // 2 if self.line.is_chord_only else 0
+        field.setGeometry(x, y, width, 24)
 
     def request_history(self, redo):
         # Close the draft before restoring the song, so focus-out cannot commit
