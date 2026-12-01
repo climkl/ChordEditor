@@ -13,6 +13,7 @@ from chord_editor.domain.metadata import song_key
 from chord_editor.domain.preferences import get_preference
 from chord_editor.domain.sections import directive_parts, section_blocks
 from chord_editor.ui.fonts import font_family
+from chord_editor.ui.chord_text import chord_width, draw_chord
 
 
 @dataclass(frozen=True)
@@ -110,7 +111,7 @@ class PrintLayout:
         x = 0.0
         for token in line.chord_only_tokens():
             symbol = token if isinstance(token, str) else token.symbol
-            width = self.metrics["chord"].horizontalAdvance(symbol)
+            width = chord_width(symbol, self.fonts["chord"])
             if tokens and x + width > self.column_width:
                 rows.append(PrintRow("", "lyric", self.line_height("chord") + 2, tokens))
                 tokens, x = [], 0.0
@@ -138,11 +139,11 @@ class PrintLayout:
             for offset, symbols in sorted(anchors.items()):
                 symbol = "  ".join(symbols)
                 x = max(right, self.metrics["lyric"].horizontalAdvance(line.text[start:offset]))
-                if x + self.metrics["chord"].horizontalAdvance(symbol) > self.column_width and offset > start:
+                if x + chord_width(symbol, self.fonts["chord"]) > self.column_width and offset > start:
                     overflow = offset
                     break
                 chords.append((x, symbol))
-                right = x + self.metrics["chord"].horizontalAdvance(symbol) + 4
+                right = x + chord_width(symbol, self.fonts["chord"]) + 4
             if overflow is not None:
                 if overflow == end:
                     ranges[:0] = [(start, end, False), (end, end, True)]
@@ -233,7 +234,7 @@ class PrintLayout:
             if row.chords:
                 painter.setFont(self.fonts["chord"])
                 for offset, symbol in row.chords:
-                    painter.drawText(QPointF(x + offset, y + self.metrics["chord"].ascent()), symbol)
+                    draw_chord(painter, x + offset, y + self.metrics["chord"].ascent(), symbol)
                 y += self.line_height("chord") + 1
             painter.setFont(self.fonts[row.kind])
             painter.drawText(QPointF(x, y + self.metrics[row.kind].ascent()), row.text)

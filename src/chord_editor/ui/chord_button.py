@@ -1,7 +1,10 @@
 """Click to edit a chord; hold to move its anchor."""
 
 from PySide6.QtCore import QPoint, QTimer, Qt, Signal
-from PySide6.QtWidgets import QPushButton
+from PySide6.QtGui import QFontMetricsF, QPainter
+from PySide6.QtWidgets import QPushButton, QStyle, QStyleOptionButton
+
+from chord_editor.ui.chord_text import chord_width, draw_chord
 
 
 class ChordButton(QPushButton):
@@ -22,6 +25,26 @@ class ChordButton(QPushButton):
         self.timer.setSingleShot(True)
         self.timer.setInterval(300)
         self.timer.timeout.connect(self.begin_drag)
+
+    def sizeHint(self):
+        size = super().sizeHint()
+        size.setWidth(size.width() + round(chord_width(self.text(), self.font())
+                                          - self.fontMetrics().horizontalAdvance(self.text())))
+        return size
+
+    def paintEvent(self, event):
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        option.text = ""
+        painter = QPainter(self)
+        self.style().drawControl(QStyle.ControlElement.CE_PushButton, option, painter, self)
+        area = self.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, option, self)
+        painter.setFont(self.font())
+        painter.setPen(self.palette().buttonText().color())
+        metrics = QFontMetricsF(self.font())
+        x = area.x() + (area.width() - chord_width(self.text(), self.font())) / 2
+        baseline = area.y() + (area.height() - metrics.height()) / 2 + metrics.ascent()
+        draw_chord(painter, x, baseline, self.text())
 
     def enterEvent(self, event):
         self.hovered.emit(True)

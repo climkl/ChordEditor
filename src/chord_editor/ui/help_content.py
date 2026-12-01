@@ -29,6 +29,7 @@ TOPICS = (
     )),
     HelpTopic('Add & move chords', 'chords', (
         ('Place a chord', 'Click above a highlighted character, type G, Am7, or D/F#, then press Enter.'),
+        ('Superscript extensions', 'Type G(4), F2, Am7, or Cmaj7 normally. Extensions appear raised in the sheet and PDF; roots, minor m, and slash bass stay on the baseline. Source and saved files keep ordinary chord text.'),
         ('Chords without lyrics', 'Insert a blank row with the usual gutter +, then add a chord above it. The empty lyric field collapses. Hover for + to add another chord, or + lyrics to bring back words.'),
         ('Edit or remove a chord', 'Click a chord to edit. Enter or clicking away saves; Escape cancels. Clear it to remove.'),
         ('Precise placement', 'Put multiple chords within a word or at one position. Hover a chord to see its exact anchor.'),

@@ -69,7 +69,9 @@ class HelpTests(unittest.TestCase):
         guide = self.window.help_dialog
         guide.search.setText('slash bass')
         visible = [i for i in range(guide.topics.count()) if not guide.topics.item(i).isHidden()]
-        self.assertEqual([TOPICS[i].title for i in visible], ['Key, transpose & font'])
+        self.assertEqual([TOPICS[i].title for i in visible], ['Add & move chords', 'Key, transpose & font'])
+        self.assertIn('Superscript extensions', guide.browser.toPlainText())
+        guide.topics.setCurrentRow(next(i for i, topic in enumerate(TOPICS) if topic.title == 'Key, transpose & font'))
         self.assertIn('Transpose the whole song', guide.browser.toPlainText())
         guide.search.setText('no-such-feature-123')
         self.assertIn('No matching topics', guide.browser.toPlainText())

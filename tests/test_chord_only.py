@@ -15,6 +15,7 @@ from chord_editor.services import chordpro
 from chord_editor.ui.editor_session import EditorSession
 from chord_editor.ui.lyric_line import LyricLineWidget
 from chord_editor.ui.print_layout import PrintLayout, ExportOptions
+from chord_editor.ui.chord_text import chord_width
 
 
 class ChordOnlyTests(unittest.TestCase):
@@ -124,7 +125,7 @@ class ChordOnlyTests(unittest.TestCase):
             self.assertEqual(row.text, "")
             self.assertEqual(row.height, layout.line_height("chord") + 2)
             for x, symbol in row.chords:
-                self.assertLessEqual(x + layout.metrics["chord"].horizontalAdvance(symbol), layout.column_width)
+                self.assertLessEqual(x + chord_width(symbol, layout.fonts["chord"]), layout.column_width)
         plain = PrintLayout(self.window.song, ExportOptions(include_chords=False))
         self.assertFalse(any(row.chords or row.kind == "lyric" for page in plain.pages for _, _, row in page))
 

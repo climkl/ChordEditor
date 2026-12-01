@@ -17,6 +17,7 @@ from chord_editor.ui.sheet_drag import read_move, start_move
 from chord_editor.ui.lyric_row import LyricRow
 from chord_editor.ui.section_divider import SectionDivider
 from chord_editor.ui.fonts import font_family
+from chord_editor.ui.chord_text import chord_html
 from chord_editor.ui.hover_actions import HoverFrame
 
 
@@ -45,7 +46,7 @@ class SongSheet(QWidget):
         self.chord_target = None
         self.chord_pointer = QPoint()
         self.chord_ghost = QLabel(self)
-        self.chord_ghost.setTextFormat(Qt.TextFormat.PlainText)
+        self.chord_ghost.setTextFormat(Qt.TextFormat.RichText)
         self.chord_ghost.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.chord_ghost.setStyleSheet("color: #145b48; background: rgba(221, 241, 231, 210); "
                                       "border: 1px dashed #438d6a; border-radius: 4px; "
@@ -297,7 +298,7 @@ class SongSheet(QWidget):
 
     def begin_chord_drag(self, source, chord, global_point):
         self.moving_chord = (source, chord)
-        self.chord_ghost.setText(chord.symbol)
+        self.chord_ghost.setText(chord_html(chord.symbol))
         self.chord_ghost.setFont(self.font())
         self.chord_ghost.adjustSize()
         self.chord_ghost.show()
