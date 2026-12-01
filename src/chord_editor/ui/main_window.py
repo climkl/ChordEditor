@@ -15,7 +15,6 @@ from chord_editor.ui.icons import toolbar_icon
 from chord_editor.ui.start_page import StartPage
 from chord_editor.ui.session_tabs import SessionTabs
 from chord_editor.ui.navigation_guard import NavigationClickGuard
-from chord_editor.ui.help_dialog import HelpDialog
 from chord_editor.ui.about_dialog import AboutDialog
 
 
@@ -55,15 +54,6 @@ class MainWindow(QMainWindow):
         self.session_tabs.tabBarClicked.connect(self.activate_session)
         self.session_tabs.tabCloseRequested.connect(self.close_session)
         row.addWidget(self.session_tabs, 1)
-        self.help_button = QToolButton()
-        self.help_button.setObjectName('helpButton')
-        self.help_button.setText('?')
-        self.help_button.setFixedSize(36, 36)
-        self.help_button.setToolTip('Feature guide (F1)')
-        self.help_button.setAccessibleName('Help and feature guide')
-        self.help_button.clicked.connect(self.show_help)
-        row.addWidget(self.help_button)
-        self.help_dialog = None
         self.about_button = QToolButton()
         self.about_button.setObjectName('aboutButton')
         self.about_button.setText('About')
@@ -85,7 +75,6 @@ class MainWindow(QMainWindow):
         self.start_page.refresh_requested.connect(self.refresh_recents)
         self.start_page.recent_requested.connect(lambda filename: self.open_song(path=Path(filename)))
         for label, shortcut, callback in (
-            ('Feature guide', QKeySequence('F1'), self.show_help),
             ('New song', QKeySequence.StandardKey.New, self.new_song),
             ('Home', QKeySequence('Alt+Home'), self.return_to_start),
             ('Open song', QKeySequence.StandardKey.Open, self.open_song),
@@ -109,13 +98,6 @@ class MainWindow(QMainWindow):
         self.about_dialog.show()
         self.about_dialog.raise_()
         self.about_dialog.activateWindow()
-
-    def show_help(self):
-        if self.help_dialog is None:
-            self.help_dialog = HelpDialog(self)
-        self.help_dialog.show()
-        self.help_dialog.raise_()
-        self.help_dialog.activateWindow()
 
     def sessions(self):
         return [self.session_tabs.tabData(index) for index in range(self.session_tabs.count())]

@@ -39,9 +39,6 @@ def apply_theme(app: QApplication) -> None:
     app.setPalette(palette)
     app.setStyleSheet("""
         QWidget#workspaceNavigation { background: #e9eeeb; border-bottom: 1px solid #d1dbd5; }
-        QToolButton#helpButton { color: #145b48; background: #ffffff; border: 1px solid #b6dbca; border-radius: 18px; font-size: 21px; font-weight: bold; }
-        QToolButton#helpButton:hover { background: #d7ebe1; }
-        QToolButton#helpButton:focus { border: 2px solid #145b48; }
         QTabBar#sessionTabs::tab { color: #47564d; background: #e9eeeb; height: 34px; padding: 0 12px; margin: 0; min-width: 120px; max-width: 220px; border: 1px solid transparent; border-radius: 5px; }
         QTabBar#sessionTabs::tab:selected { color: #145b48; background: #ffffff; }
         QTabBar#sessionTabs::tab:hover { background: #f6faf8; }
