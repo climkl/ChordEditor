@@ -379,7 +379,9 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(row.lyric.editor.contextMenuPolicy(), Qt.ContextMenuPolicy.NoContextMenu)
         event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, QPoint(10, 10),
                                   row.lyric.editor.mapToGlobal(QPoint(10, 10)))
-        self.app.sendEvent(row.lyric.editor, event)
+        with patch.object(sheet, "show_section_menu") as section_menu:
+            self.app.sendEvent(row.lyric.editor, event)
+        section_menu.assert_called_once()
         self.assertFalse(hasattr(row, "remove_menu"))
         sheet.selection = {2}
         sheet.update_selection()

@@ -8,11 +8,12 @@ from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QFileDialog, QLabel, QMessageBox, QPlainTextEdit, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
 
 from chord_editor.domain.document import Directive, LyricLine, Song
-from chord_editor.domain.sections import directive_parts, insert_section
+from chord_editor.domain.sections import directive_parts, insert_section, section_blocks
 from chord_editor.domain.metadata import normalize_key, set_song_key, song_key
 from chord_editor.domain.preferences import set_preference
 from chord_editor.domain.enharmonic import enharmonic_target, respell_song
 from chord_editor.domain.transposition import transpose_song
+from chord_editor.domain.smart_apply import plan_smart_apply
 from chord_editor.services import chordpro, song_files
 from chord_editor.ui.editor_toolbar import EditorToolbar
 from chord_editor.ui.icons import toolbar_icon
@@ -153,6 +154,7 @@ class EditorSession(QWidget):
         page.changed.connect(self.visual_changed)
         page.structure_changed.connect(self.render_song)
         page.section_insert_requested.connect(self.insert_section_at)
+        page.smart_copy_requested.connect(self.smart_copy_to)
         page.undo_requested.connect(self.undo)
         page.redo_requested.connect(self.redo)
         self.scroll.setWidget(page)
@@ -294,6 +296,34 @@ class EditorSession(QWidget):
                 header.setFocus(Qt.FocusReason.MouseFocusReason)
                 header.selectAll()
                 break
+
+    def smart_copy_to(self, source_index, target_index):
+        if not self.prepare_visual_action():
+            return
+        blocks = section_blocks(self.song)
+        if not (0 <= source_index < len(blocks) and 0 <= target_index < len(blocks)) or source_index == target_index:
+            return
+        source, target = blocks[source_index], blocks[target_index]
+        plan = plan_smart_apply(source, target, replace=True)
+        if not plan.transfers:
+            self.show_toast("No chords to copy to this section's lyrics.")
+            return
+        if any(isinstance(line, LyricLine) and line.chords for _, line in target.rows):
+            result = QMessageBox.warning(
+                self, "Replace section chords?",
+                f'"{target.name}" already has chords. Replace chords on matched lines with chords from "{source.name}"?',
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel)
+            if result != QMessageBox.StandardButton.Yes:
+                return
+        for transfer in plan.transfers:
+            self.song.lines[transfer.line_index].chords = transfer.chords
+        self.record_change()
+        self.render_song()
+        message = f"Copied {plan.chord_count} chords. Drag to adjust; Ctrl+Z to undo."
+        if plan.source_lines != plan.target_lines:
+            message += " Line counts differ; only paired lines were used."
+        self.show_toast(message)
 
     def transpose_by(self, amount):
         if not self.prepare_visual_action():

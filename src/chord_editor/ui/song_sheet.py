@@ -16,6 +16,7 @@ from chord_editor.ui.lyric_line import AnchoredTextEdit
 from chord_editor.ui.sheet_drag import read_move, start_move
 from chord_editor.ui.lyric_row import LyricRow
 from chord_editor.ui.section_divider import SectionDivider
+from chord_editor.ui.section_menu import section_menu
 from chord_editor.ui.fonts import font_family
 from chord_editor.ui.chord_text import chord_html
 from chord_editor.ui.hover_actions import HoverFrame
@@ -26,6 +27,7 @@ class SongSheet(QWidget):
     changed = Signal()
     structure_changed = Signal()
     section_insert_requested = Signal(int)
+    smart_copy_requested = Signal(int, int)
     undo_requested = Signal()
     redo_requested = Signal()
 
@@ -97,13 +99,16 @@ class SongSheet(QWidget):
         self.description.changed.connect(self.change_description)
         self.connect_history(self.description)
         layout.addWidget(self.description)
-        for block in section_blocks(song):
+        for block_index, block in enumerate(section_blocks(song)):
             # Blank separator lines remain in the source but don't create empty cards.
             if block.header_index is None and all(isinstance(row, LyricLine) and not row.text and not row.chords
                                                   for _, row in block.rows):
                 continue
             boundary_index = block.header_index if block.header_index is not None else block.rows[0][0]
             divider = SectionDivider(block.name if block.header_index is not None else None)
+            divider.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            divider.customContextMenuRequested.connect(
+                lambda point, widget=divider, pos=block_index: self.show_section_menu(pos, widget.mapToGlobal(point)))
             divider.insert_requested.connect(lambda pos=boundary_index: self.section_insert_requested.emit(pos))
             self.section_insertions.append((boundary_index, divider))
             if block.header_index is not None:
@@ -137,7 +142,9 @@ class SongSheet(QWidget):
             header_row.addWidget(card.remove_button)
             card.remove_button.clicked.connect(lambda checked=False, item=block: self.remove_block(item))
             card_layout.addLayout(header_row)
-            card.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+            card.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            card.customContextMenuRequested.connect(
+                lambda point, widget=card, pos=block_index: self.show_section_menu(pos, widget.mapToGlobal(point)))
             first_line_index = next((index for index, line in block.rows if isinstance(line, LyricLine)), None)
             for index, line in block.rows:
                 if isinstance(line, LyricLine):
@@ -207,6 +214,15 @@ class SongSheet(QWidget):
         footer_row.addWidget(footer_content, 1)
         footer_row.addStretch()
         outer.addLayout(footer_row)
+
+    def show_section_menu(self, source_index, global_point):
+        self.commit_chord_edits()
+        menu = section_menu(self.song, source_index, self)
+        selected = menu.exec(global_point)
+        target_index = selected.data() if selected is not None else None
+        menu.deleteLater()
+        if target_index is not None:
+            self.smart_copy_requested.emit(source_index, target_index)
 
     def reveal_footer(self):
         parent = self.parentWidget()

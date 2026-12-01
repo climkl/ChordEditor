@@ -20,6 +20,19 @@ preview/export. Roots, minor `m`, and slash bass notes stay on the baseline.
 Inline editing, Source, and saved ChordPro retain ordinary text such as
 `[G(4)]Sing [F2]along`. No special characters or formatting commands are needed.
 
+## Smart Copy chords
+
+Right-click a source section (its heading, lyrics, or divider), then choose
+**Smart Copy To → destination section**. Chords are copied immediately when the
+destination has none. If it already has chords, confirm before replacing chords
+on matched lines. Copying is one undoable edit; cancellation leaves it unchanged.
+
+Sung lines are paired in order and chords are mapped to relative word positions,
+including positions inside words. Blank lines, directives, and chord-only rows
+are skipped. Different line counts use only paired lines; extra destination
+lines and lines paired with chordless source lyrics stay unchanged. Placement
+is approximate: drag individual chords to adjust phrasing afterward.
+
 ## PDF preview
 
 Use **Preview scale** above the export preview to zoom from 50% to 250% for
