@@ -20,6 +20,12 @@ preview/export. Roots, minor `m`, and slash bass notes stay on the baseline.
 Inline editing, Source, and saved ChordPro retain ordinary text such as
 `[G(4)]Sing [F2]along`. No special characters or formatting commands are needed.
 
+## PDF preview
+
+Use **Preview scale** above the export preview to zoom from 50% to 250% for
+easier reading. This changes only the preview. **Export text scale** controls
+the text size and layout in the exported PDF.
+
 ## Tests
 
 ```powershell

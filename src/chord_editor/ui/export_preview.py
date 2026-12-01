@@ -63,7 +63,7 @@ class ExportPreview(QDialog):
         self.orientation.set_value(saved.orientation)
         settings.addWidget(self.orientation)
         settings.addSpacing(12)
-        settings.addWidget(QLabel("Scale"))
+        settings.addWidget(QLabel("Export text scale"))
         self.scale = StepSlider(60, 180, saved.scale, step=5, suffix="%", label="Export scale")
         self.scale.setAccessibleName("Export text scale")
         self.scale.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
@@ -85,10 +85,20 @@ class ExportPreview(QDialog):
         self.export_button.setMinimumHeight(46)
         settings.addWidget(self.export_button)
         root.addWidget(sidebar)
+        preview_panel = QVBoxLayout()
+        preview_toolbar = QHBoxLayout()
+        preview_toolbar.addStretch()
+        preview_toolbar.addWidget(QLabel("Preview scale"))
+        self.preview_scale = StepSlider(50, 250, 120, step=10, suffix="%", label="Preview scale")
+        self.preview_scale.setFixedWidth(260)
+        self.preview_scale.setToolTip("Enlarge or shrink the preview only. Exported PDF size stays the same.")
+        preview_toolbar.addWidget(self.preview_scale)
+        preview_panel.addLayout(preview_toolbar)
         self.preview = QScrollArea()
         self.preview.setObjectName("paperPreview")
         self.preview.setWidgetResizable(True)
-        root.addWidget(self.preview, 1)
+        preview_panel.addWidget(self.preview, 1)
+        root.addLayout(preview_panel, 1)
         self.refresh_timer = QTimer(self)
         self.refresh_timer.setSingleShot(True)
         self.refresh_timer.setInterval(100)
@@ -97,6 +107,7 @@ class ExportPreview(QDialog):
         self.orientation.changed.connect(self.schedule_preview)
         self.scale.valueChanged.connect(self.schedule_preview)
         self.include_chords.toggled.connect(self.schedule_preview)
+        self.preview_scale.valueChanged.connect(self.render_pages)
         self.export_button.clicked.connect(self.export_pdf)
         self.toast = Toast(self)
         self.refresh_preview()
@@ -118,19 +129,25 @@ class ExportPreview(QDialog):
             self.export_status.setText(str(error))
             return
         self.export_button.setEnabled(True)
+        self.render_pages()
+        count = len(self.layout_preview.pages)
+        self.page_count.setText(f"{count} {'page' if count == 1 else 'pages'}")
+
+    def render_pages(self):
+        if self.layout_preview is None:
+            return
         pages = QWidget()
         layout = QVBoxLayout(pages)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(20)
         for number in range(len(self.layout_preview.pages)):
             label = QLabel()
-            label.setPixmap(QPixmap.fromImage(self.layout_preview.page_image(number, width=600)))
+            width = round(600 * self.preview_scale.value() / 100)
+            label.setPixmap(QPixmap.fromImage(self.layout_preview.page_image(number, width=width)))
             label.setAccessibleName(f"PDF page {number + 1}")
             layout.addWidget(label, alignment=Qt.AlignmentFlag.AlignHCenter)
         layout.addStretch()
         self.preview.setWidget(pages)
-        count = len(self.layout_preview.pages)
-        self.page_count.setText(f"{count} {'page' if count == 1 else 'pages'}")
 
     def export_pdf(self):
         # Apply any pending settings before opening the final save dialog.

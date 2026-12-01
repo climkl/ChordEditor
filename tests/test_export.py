@@ -10,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtPdf import QPdfDocument
-from PySide6.QtWidgets import QApplication, QFileDialog
+from PySide6.QtWidgets import QApplication, QFileDialog, QLabel
 from shiboken6 import delete
 
 from chord_editor.services import chordpro
@@ -110,3 +110,25 @@ class ExportTests(unittest.TestCase):
             finally:
                 document.close()
                 delete(document)
+
+    def test_preview_scale_changes_images_without_changing_export(self):
+        dialog = ExportPreview(self.song(1))
+        self.addCleanup(dialog.close)
+        original_layout = dialog.layout_preview
+        original_options = dialog.options()
+        original_count = dialog.page_count.text()
+        for scale in (150, 250, 50):
+            dialog.preview_scale.setValue(scale)
+            labels = dialog.preview.widget().findChildren(QLabel)
+            self.assertEqual(labels[0].pixmap().width(), round(600 * scale / 100))
+            self.assertIs(dialog.layout_preview, original_layout)
+            self.assertEqual(dialog.options(), original_options)
+            self.assertEqual(dialog.page_count.text(), original_count)
+            self.assertFalse(dialog.options_modified)
+            self.assertFalse(dialog.refresh_timer.isActive())
+        with patch.object(QFileDialog, "getSaveFileName", return_value=("preview-scale.pdf", "")), \
+                patch.object(PrintLayout, "export_pdf", autospec=True) as export:
+            dialog.export_pdf()
+        exported_layout = export.call_args.args[0]
+        self.assertEqual(exported_layout.options, original_options)
+        self.assertEqual(exported_layout.pages, original_layout.pages)
