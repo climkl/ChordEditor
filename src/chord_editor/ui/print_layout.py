@@ -22,6 +22,7 @@ class ExportOptions:
     scale: int = 100
     include_chords: bool = True
     orientation: str = "portrait"
+    include_key: bool = True
 
     @classmethod
     def for_song(cls, song):
@@ -31,7 +32,8 @@ class ExportOptions:
         return cls(columns=saved.get("columns") if saved.get("columns") in (1, 2) else 1,
                    scale=saved.get("scale") if type(saved.get("scale")) is int and 60 <= saved["scale"] <= 180 else 100,
                    include_chords=saved.get("include_chords") if type(saved.get("include_chords")) is bool else True,
-                   orientation=saved.get("orientation") if saved.get("orientation") in ("portrait", "landscape") else "portrait")
+                   orientation=saved.get("orientation") if saved.get("orientation") in ("portrait", "landscape") else "portrait",
+                   include_key=saved.get("include_key") if type(saved.get("include_key")) is bool else True)
 
 
 @dataclass
@@ -68,7 +70,7 @@ class PrintLayout:
             if parts and parts[0] in ("title", "t"):
                 self.title = parts[1] or self.title
                 break
-        self.key = song_key(song)
+        self.key = song_key(song) if options.include_key else ""
         self.title_lines = self.wrap_text(self.title, self.width - self.margin * 2, "title")
         self.body_top = self.margin + len(self.title_lines) * self.line_height("title") + (20 if self.key else 10) + 12
         self.bottom = self.height - self.margin - 18

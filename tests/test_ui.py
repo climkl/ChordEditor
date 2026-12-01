@@ -569,13 +569,14 @@ class EditorTests(unittest.TestCase):
             dialog.orientation.buttons["landscape"].click()
             dialog.scale.setValue(130)
             dialog.include_chords.setChecked(False)
+            dialog.include_key.setChecked(False)
             return 0
         with patch("chord_editor.ui.editor_session.ExportPreview.exec", change_settings):
             self.window.open_export_preview()
         self.assertTrue(self.window.dirty)
         reopened = chordpro.loads(chordpro.dumps(self.window.song))
         dialog = ExportPreview(reopened)
-        self.assertEqual(dialog.options(), ExportOptions(2, 130, False, "landscape"))
+        self.assertEqual(dialog.options(), ExportOptions(2, 130, False, "landscape", include_key=False))
         self.assertFalse(dialog.options_modified)
         dialog.close()
 

@@ -58,6 +58,36 @@ class ExportTests(unittest.TestCase):
             for x, symbol in row.chords:
                 self.assertLessEqual(x + layout.metrics["chord"].horizontalAdvance(symbol), layout.column_width + 0.1)
 
+    def test_include_key_controls_preview_and_pdf_without_changing_song(self):
+        song = self.song(1)
+        original_source = chordpro.dumps(song)
+        dialog = ExportPreview(song)
+        self.addCleanup(dialog.close)
+        self.assertTrue(dialog.include_key.isChecked())
+        self.assertEqual(dialog.layout_preview.key, "G")
+        original_top = dialog.layout_preview.body_top
+        with tempfile.TemporaryDirectory() as folder:
+            for include_key in (False, True):
+                dialog.include_key.setChecked(include_key)
+                self.assertTrue(dialog.options_modified)
+                self.assertTrue(dialog.refresh_timer.isActive())
+                path = Path(folder) / "key.pdf"
+                with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+                    dialog.export_pdf()
+                layout = dialog.layout_preview
+                self.assertEqual(layout.key, "G" if include_key else "")
+                self.assertEqual(layout.body_top, original_top if include_key else original_top - 10)
+                document = QPdfDocument(self.app)
+                try:
+                    document.load(str(path))
+                    text = "".join(document.getAllText(0).text().split())
+                    self.assertEqual("Key:G" in text, include_key)
+                    self.assertIn("Singtogether", text)
+                finally:
+                    document.close()
+                    delete(document)
+        self.assertEqual(chordpro.dumps(song), original_source)
+
     def test_real_pdf_can_be_read_and_has_expected_pages_and_text(self):
         layout = PrintLayout(self.song(), ExportOptions(columns=2))
         with tempfile.TemporaryDirectory() as folder:

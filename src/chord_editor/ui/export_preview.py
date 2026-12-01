@@ -48,9 +48,6 @@ class ExportPreview(QDialog):
         heading = QLabel("Export your song")
         heading.setObjectName("exportHeading")
         settings.addWidget(heading)
-        description = QLabel("Choose the layout, check the pages, then export your PDF.")
-        description.setWordWrap(True)
-        settings.addWidget(description)
         settings.addSpacing(24)
         settings.addWidget(QLabel("Column layout"))
         self.columns = IconChoice([(1, "one_column", "One column"), (2, "two_columns", "Two columns")], 1)
@@ -72,6 +69,9 @@ class ExportPreview(QDialog):
         self.include_chords = QCheckBox("Include chords")
         self.include_chords.setChecked(saved.include_chords)
         settings.addWidget(self.include_chords)
+        self.include_key = QCheckBox("Include key")
+        self.include_key.setChecked(saved.include_key)
+        settings.addWidget(self.include_key)
         settings.addSpacing(12)
         settings.addWidget(QLabel("Paper: A4"))
         self.page_count = QLabel()
@@ -107,13 +107,18 @@ class ExportPreview(QDialog):
         self.orientation.changed.connect(self.schedule_preview)
         self.scale.valueChanged.connect(self.schedule_preview)
         self.include_chords.toggled.connect(self.schedule_preview)
+        self.include_key.toggled.connect(self.schedule_preview)
         self.preview_scale.valueChanged.connect(self.render_pages)
         self.export_button.clicked.connect(self.export_pdf)
         self.toast = Toast(self)
         self.refresh_preview()
 
     def options(self):
-        return ExportOptions(self.columns.value(), self.scale.value(), self.include_chords.isChecked(), self.orientation.value())
+        return ExportOptions(
+            columns=self.columns.value(), scale=self.scale.value(),
+            include_chords=self.include_chords.isChecked(),
+            orientation=self.orientation.value(), include_key=self.include_key.isChecked(),
+        )
 
     def schedule_preview(self):
         self.options_modified = True

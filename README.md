@@ -25,6 +25,8 @@ Inline editing, Source, and saved ChordPro retain ordinary text such as
 Use **Preview scale** above the export preview to zoom from 50% to 250% for
 easier reading. This changes only the preview. **Export text scale** controls
 the text size and layout in the exported PDF.
+Use **Include key** to show or hide the song's key in the preview and PDF.
+This setting is saved with the song and is enabled by default.
 
 ## Tests
 
