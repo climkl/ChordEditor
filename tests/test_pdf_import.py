@@ -241,6 +241,14 @@ class PdfImportTests(unittest.TestCase):
                 self.assertEqual(lyrics[0], LyricLine(text))
                 self.assertEqual(lyrics[1], LyricLine('Original lyric'))
 
+    def test_column_and_footer_boundaries_do_not_create_blank_lyric_rows(self):
+        song = self.load([[(40, 740, 20, 'Original chart'), (40, 720, 9, 'Written by original writer'),
+                           (40, 690, 12, 'VERSE 1'), (330, 690, 12, 'BRIDGE'),
+                           (40, 670, 12, 'Left column lyric'), (330, 670, 12, 'Right column lyric'),
+                           (200, 100, 9, 'CCLI Song No. 12345')]])
+        self.assertEqual([block.name for block in section_blocks(song)], ['VERSE 1', 'BRIDGE'])
+        self.assertFalse(any(isinstance(line, LyricLine) and not line.text and not line.chords for line in song.lines))
+
 
 if __name__ == "__main__":
     unittest.main()

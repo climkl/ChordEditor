@@ -284,8 +284,6 @@ def import_pdf(path: Path) -> Song:
                         row.top >= page.height * .85
                         and re.fullmatch(r"(?:Page\s+)?\d+\s*(?:/|of)\s*\d+", row.text, re.I))]
                     if rows:
-                        if found_text:
-                            song.lines.append(LyricLine())
                         collect_preamble = has_sections and not any(
                             isinstance(line, Directive) and section_name(line.source) is not None for line in song.lines)
                         _append_page(song, rows, first_page=not found_text,
