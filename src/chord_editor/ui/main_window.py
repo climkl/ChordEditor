@@ -56,9 +56,11 @@ class MainWindow(QMainWindow):
         row.addWidget(self.session_tabs, 1)
         self.about_button = QToolButton()
         self.about_button.setObjectName('aboutButton')
-        self.about_button.setText('About')
-        self.about_button.setFixedSize(64, 36)
+        self.about_button.setIcon(toolbar_icon('about'))
+        self.about_button.setIconSize(QSize(23, 23))
+        self.about_button.setFixedSize(36, 36)
         self.about_button.setToolTip('About ChordEditor')
+        self.about_button.setAccessibleName('About ChordEditor')
         self.about_button.clicked.connect(self.show_about)
         row.addWidget(self.about_button)
         self.about_dialog = None

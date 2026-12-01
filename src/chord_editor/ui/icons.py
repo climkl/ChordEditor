@@ -24,6 +24,7 @@ def toolbar_icon(name: str) -> QIcon:
         "natural": [[(18, 6), (18, 34), (31, 30)], [(31, 42), (31, 14), (18, 18)]],
         "close": [[(13, 13), (35, 35)], [(35, 13), (13, 35)]],
         "home": [[(5, 22), (24, 6), (43, 22)], [(10, 20), (10, 41), (20, 41), (20, 29), (28, 29), (28, 41), (38, 41), (38, 20)]],
+        "about": [[(24, 22), (24, 34)], [(24, 14), (24, 15)]],
         "back": [[(22, 8), (6, 24), (22, 40)], [(7, 24), (42, 24)]],
         "portrait": [[(12, 5), (36, 5), (36, 43), (12, 43), (12, 5)]],
         "landscape": [[(5, 12), (43, 12), (43, 36), (5, 36), (5, 12)]],
@@ -47,6 +48,8 @@ def toolbar_icon(name: str) -> QIcon:
     for path in paths[name]:
         for start, end in zip(path, path[1:]):
             painter.drawLine(QPointF(*start), QPointF(*end))
+    if name == "about":
+        painter.drawEllipse(QPointF(24, 24), 19, 19)
     if name == "refresh":
         arc = QPainterPath()
         arc.arcMoveTo(8, 8, 32, 32, 30)
