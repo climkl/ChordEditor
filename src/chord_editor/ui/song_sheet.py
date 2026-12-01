@@ -158,9 +158,14 @@ class SongSheet(QWidget):
                     row_frame.remove_requested.connect(lambda pos=index: self.remove_line(pos))
                     card_layout.addWidget(row_frame)
                 else:
-                    label = QLabel(line.source)
+                    parts = directive_parts(line.source)
+                    instruction = parts is not None and parts[0] in ("comment_italic", "ci")
+                    label = QLabel(parts[1] if instruction else line.source)
                     label.setTextFormat(Qt.TextFormat.PlainText)
-                    label.setObjectName("sheetHint")
+                    label.setObjectName("performanceNote" if instruction else "sheetHint")
+                    if instruction:
+                        label.setWordWrap(True)
+                        label.setContentsMargins(54, 0, 0, 0)
                     card_layout.addWidget(label)
             if not any(isinstance(line, LyricLine) for _, line in block.rows):
                 empty = LyricRow()

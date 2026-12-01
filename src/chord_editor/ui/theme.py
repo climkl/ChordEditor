@@ -116,6 +116,7 @@ def apply_theme(app: QApplication) -> None:
         QToolButton#addDescription:hover, QToolButton#addFooter:hover { color: #145b48; background: #edf7f2; }
         QFrame#songFooterRule { background: #dce3df; border: 0; }
         QLabel#footerCaption { color: #667085; font-size: 12px; }
+        QLabel#performanceNote { color: #667085; font-size: 12px; font-style: italic; }
         QLabel#sourceError { color: #963b32; background: #fff0ed; padding: 10px 16px; border-top: 1px solid #edc0b9; }
         QToolButton#removeItem { background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 0; }
         QToolButton#removeItem:hover { background: #fce8e6; border-color: #dba39d; }

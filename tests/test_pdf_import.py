@@ -211,6 +211,35 @@ class PdfImportTests(unittest.TestCase):
         self.assertEqual(blocks[0].rows[0][1], LyricLine('|  |  |', [Chord(2, 'C'), Chord(5, 'F')]))
         self.assertEqual(blocks[1].rows[0][1], LyricLine('|  |  |', [Chord(2, 'G'), Chord(5, 'C')]))
 
+    def test_chord_row_with_trailing_instruction_maps_onto_following_lyric(self):
+        song = self.load([[(72, 730, 12, 'Bridge'),
+                           (72, 696, 9, 'G(4)'), (136.8, 696, 9, 'F2'), (216, 696, 9, 'C'),
+                           (270, 696, 9, '(To Ch.2)'), (72, 680, 12, 'Original words sing together')]])
+        block = section_blocks(song)[0]
+        self.assertEqual(block.name, 'Bridge')
+        self.assertEqual([line for _, line in block.rows],
+                         [LyricLine('Original words sing together', [Chord(0, 'G(4)'), Chord(9, 'F2'), Chord(20, 'C')]),
+                          Directive('{comment_italic: (To Ch.2)}')])
+        self.assertFalse(any(isinstance(line, LyricLine) and not line.text and not line.chords for line in song.lines))
+
+    def test_unpaired_annotated_chords_keep_symbols_and_instruction_separate(self):
+        song = self.load([[(72, 740, 12, 'INTRO'), (72, 710, 9, 'C'), (100, 710, 9, 'G/B'),
+                           (160, 710, 9, '(repeat 2x)'), (72, 690, 12, 'CHORUS'),
+                           (72, 670, 12, 'Original lyric')]])
+        block = section_blocks(song)[0]
+        self.assertEqual([line for _, line in block.rows],
+                         [LyricLine('', [Chord(0, 'C'), Chord(0, 'G/B')]),
+                          Directive('{comment_italic: (repeat 2x)}')])
+
+    def test_unknown_or_incomplete_mixed_rows_remain_literal(self):
+        for text in ['G mystery C (To Ch.2)', 'G F2 C (To Ch.2', '(To Ch.2)']:
+            with self.subTest(text=text):
+                song = self.load([[(72, 700, 12, 'BRIDGE'), (72, 680, 12, text),
+                                   (72, 660, 12, 'Original lyric')]])
+                lyrics = [line for line in song.lines if isinstance(line, LyricLine)]
+                self.assertEqual(lyrics[0], LyricLine(text))
+                self.assertEqual(lyrics[1], LyricLine('Original lyric'))
+
 
 if __name__ == "__main__":
     unittest.main()

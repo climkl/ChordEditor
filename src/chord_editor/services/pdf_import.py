@@ -57,8 +57,23 @@ class Row:
         return " ".join(word.text for word in self.words)
 
     @property
+    def chord_parts(self) -> tuple[list[Word], str] | None:
+        """Accept a chord row followed by a separated parenthesized instruction."""
+        for index, word in enumerate(self.words):
+            if CHORD.fullmatch(word.text):
+                continue
+            if index == 0:
+                return None
+            instruction = " ".join(item.text for item in self.words[index:])
+            gap = word.x - self.words[index - 1].end
+            if gap >= max(3, self.height * .4) and re.fullmatch(r"\([^(){}\r\n]+\)", instruction):
+                return self.words[:index], instruction
+            return None
+        return self.words, ""
+
+    @property
     def is_chords(self) -> bool:
-        return all(CHORD.fullmatch(word.text) for word in self.words)
+        return self.chord_parts is not None
 
     def lyric(self) -> tuple[LyricLine, list[float]]:
         positions: list[float] = []
@@ -224,6 +239,7 @@ def _append_page(song: Song, rows: list[Row], *, first_page: bool,
             song.lines.append(instrumental)
         elif row.is_chords:
             collect_preamble = False
+            chord_words, instruction = row.chord_parts
             following = rows[index + 1] if index + 1 < len(rows) else None
             # Never pair across pages, headings, metadata, or a large gap.
             if (following and not following.is_chords and not detect_heading(following.text)
@@ -232,11 +248,13 @@ def _append_page(song: Song, rows: list[Row], *, first_page: bool,
                 line, positions = following.lyric()
                 line.chords = [Chord(min(range(len(positions)),
                                          key=lambda offset: abs(positions[offset] - word.x)), word.text)
-                               for word in row.words]
+                               for word in chord_words]
                 song.lines.append(line)
                 index += 1
             else:
-                song.lines.append(LyricLine("", [Chord(0, word.text) for word in row.words]))
+                song.lines.append(LyricLine("", [Chord(0, word.text) for word in chord_words]))
+            if instruction:
+                song.lines.append(Directive(f"{{comment_italic: {instruction}}}"))
         elif collect_preamble:
             notes.append(row.text)
         else:

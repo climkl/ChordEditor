@@ -804,3 +804,23 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(len(sheet.section_insertions), 1)
         sheet.end_divider.insert_button.click()
         self.assertEqual(chordpro.dumps(self.window.song), "{title: Empty}\n{comment: New section}\n")
+
+    def test_performance_instruction_stays_out_of_lyrics_and_renders_in_export(self):
+        from PySide6.QtWidgets import QLabel
+        self.window.load_document('{comment: BRIDGE}\n[G(4)]Original [F2]words [C]together\n{comment_italic: (To Ch.2)}')
+        note = self.window.findChild(QLabel, 'performanceNote')
+        self.assertIsNotNone(note)
+        self.assertEqual(note.text(), '(To Ch.2)')
+        self.assertEqual(note.textFormat(), Qt.TextFormat.PlainText)
+        self.assertEqual(len(self.window.findChildren(LyricLineWidget)), 1)
+        self.assertEqual(len(section_blocks(self.window.song)), 1)
+        layout = PrintLayout(self.window.song, ExportOptions())
+        rows = [row for page in layout.pages for _, _, row in page]
+        instructions = [row for row in rows if row.kind == 'instruction']
+        self.assertEqual([row.text for row in instructions], ['(To Ch.2)'])
+        self.assertTrue(layout.fonts['instruction'].italic())
+        self.assertEqual([symbol for row in rows for _, symbol in row.chords], ['G(4)', 'F2', 'C'])
+        self.window.source_toggle.click()
+        self.assertIn('{comment_italic: (To Ch.2)}', self.window.source.toPlainText())
+        self.window.source_toggle.click()
+        self.assertEqual(self.window.findChild(QLabel, 'performanceNote').text(), '(To Ch.2)')

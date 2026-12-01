@@ -55,11 +55,12 @@ class PrintLayout:
         self.column_width = (self.width - self.margin * 2 - self.gutter * (options.columns - 1)) / options.columns
         self.fonts = {}
         family = font_family(song)
-        for kind, size, bold in (("lyric", 11, False), ("chord", 9, True), ("section", 11, True), ("title", 20, True), ("meta", 9, False), ("footer", 8, False)):
+        for kind, size, bold in (("lyric", 11, False), ("chord", 9, True), ("section", 11, True), ("title", 20, True), ("meta", 9, False), ("footer", 8, False), ("instruction", 9, False)):
             font = QFont(family)
             font.setPixelSize(max(6, round(size * options.scale / 100)))
             font.setBold(bold)
             self.fonts[kind] = font
+        self.fonts["instruction"].setItalic(True)
         self.metrics = {name: QFontMetricsF(font) for name, font in self.fonts.items()}
         self.title = "Untitled song"
         for line in song.lines:
@@ -189,6 +190,11 @@ class PrintLayout:
             for _, line in block.rows:
                 if isinstance(line, LyricLine):
                     rows.extend(self.lyric_rows(line))
+                elif isinstance(line, Directive):
+                    parts = directive_parts(line.source)
+                    if parts and parts[0] in ("comment_italic", "ci"):
+                        for text in self.wrap_text(parts[1], self.column_width, "instruction"):
+                            rows.append(PrintRow(text, "instruction", self.line_height("instruction") + 2, []))
             if rows:
                 groups.append(rows)
         current_group = 0
