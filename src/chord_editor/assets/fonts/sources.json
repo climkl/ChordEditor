@@ -1,8 +1,33 @@
 [
   {
-    "file": "notosans\\NotoSans[wdth,wght].ttf",
+    "file": "notosans\\NotoSans-Regular.ttf",
     "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans%5Bwdth%2Cwght%5D.ttf",
-    "sha256": "bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d"
+    "source_sha256": "bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d",
+    "axes": {
+      "wght": 400,
+      "wdth": 100.0
+    },
+    "sha256": "9d9d1101bc6dccd76cad25a4c81f9d1cf404bd84bfa597e00bec026fb80f2dce"
+  },
+  {
+    "file": "notosans\\NotoSans-Light.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans%5Bwdth%2Cwght%5D.ttf",
+    "source_sha256": "bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d",
+    "axes": {
+      "wght": 300,
+      "wdth": 100.0
+    },
+    "sha256": "42447d1f8bc9d22fcb0349f4cad8bba2997934e534c16427ef5981f3ab8033de"
+  },
+  {
+    "file": "notosans\\NotoSans-Bold.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans%5Bwdth%2Cwght%5D.ttf",
+    "source_sha256": "bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d",
+    "axes": {
+      "wght": 700,
+      "wdth": 100.0
+    },
+    "sha256": "a97ed8a69ae257ba2046d7dd823027dba41a0f832708d86aee22bbcecd5260e3"
   },
   {
     "file": "notosans\\OFL.txt",
@@ -10,9 +35,34 @@
     "sha256": "cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a"
   },
   {
-    "file": "notoserif\\NotoSerif[wdth,wght].ttf",
+    "file": "notoserif\\NotoSerif-Regular.ttf",
     "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notoserif/NotoSerif%5Bwdth%2Cwght%5D.ttf",
-    "sha256": "4d8e6761424656867019081a1a01336f3cb086982682698714054fc33f782713"
+    "source_sha256": "4d8e6761424656867019081a1a01336f3cb086982682698714054fc33f782713",
+    "axes": {
+      "wght": 400,
+      "wdth": 100.0
+    },
+    "sha256": "ed2805638353d515c8649cfd5bda8d9ea38d33e2ef402739976aeb3129ec04ac"
+  },
+  {
+    "file": "notoserif\\NotoSerif-Light.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notoserif/NotoSerif%5Bwdth%2Cwght%5D.ttf",
+    "source_sha256": "4d8e6761424656867019081a1a01336f3cb086982682698714054fc33f782713",
+    "axes": {
+      "wght": 300,
+      "wdth": 100.0
+    },
+    "sha256": "f21014300a5a01f4ab93672c956f710909b10f5f34392d8d9c7e0b69dcb6a99e"
+  },
+  {
+    "file": "notoserif\\NotoSerif-Bold.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notoserif/NotoSerif%5Bwdth%2Cwght%5D.ttf",
+    "source_sha256": "4d8e6761424656867019081a1a01336f3cb086982682698714054fc33f782713",
+    "axes": {
+      "wght": 700,
+      "wdth": 100.0
+    },
+    "sha256": "92436e141514dc578faaa3dad69637da0ea57a14c8214e3985a27a24b474eb87"
   },
   {
     "file": "notoserif\\OFL.txt",
@@ -20,13 +70,227 @@
     "sha256": "cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a"
   },
   {
-    "file": "robotomono\\RobotoMono[wght].ttf",
-    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf",
-    "sha256": "66a80e79d17e4c7cabd162e2916578a4cc08fd19eef6e2a643305eae9c567b2b"
+    "file": "opensans\\OpenSans-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/opensans/OpenSans%5Bwdth%2Cwght%5D.ttf",
+    "source_sha256": "36643644f318a812aab2d2ed3bb98f8cf0872527f835fe9398d95fe6b9adb878",
+    "axes": {
+      "wght": 400,
+      "wdth": 100.0
+    },
+    "sha256": "447fc9bd14b63eaebcdfdad89b36042a5c889e64ad6b136c014775268449de25"
   },
   {
-    "file": "robotomono\\OFL.txt",
-    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/OFL.txt",
-    "sha256": "50ab8dd54680d3473f649c9db86fece88434d097c7834475c1c72d2f8c429215"
+    "file": "opensans\\OpenSans-Light.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/opensans/OpenSans%5Bwdth%2Cwght%5D.ttf",
+    "source_sha256": "36643644f318a812aab2d2ed3bb98f8cf0872527f835fe9398d95fe6b9adb878",
+    "axes": {
+      "wght": 300,
+      "wdth": 100.0
+    },
+    "sha256": "a279662603eba0050521099100427a63caa05591a01b642c0a1408b437faf292"
+  },
+  {
+    "file": "opensans\\OpenSans-Bold.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/opensans/OpenSans%5Bwdth%2Cwght%5D.ttf",
+    "source_sha256": "36643644f318a812aab2d2ed3bb98f8cf0872527f835fe9398d95fe6b9adb878",
+    "axes": {
+      "wght": 700,
+      "wdth": 100.0
+    },
+    "sha256": "68656ecf17a7f52d28a43fec13c6811dc9297ad9e27286b139273106bfb7f7b6"
+  },
+  {
+    "file": "opensans\\OpenSans-Italic.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/opensans/OpenSans-Italic%5Bwdth%2Cwght%5D.ttf",
+    "source_sha256": "fe269381e992f32e135801740998544d6235061e37c93ec067ad2be3edd5b17b",
+    "axes": {
+      "wght": 400,
+      "wdth": 100.0
+    },
+    "sha256": "29be89cee17c4f58fa17d5cbcbe3d8f9d9e9c19cb29ab663147c7a88c7ccc1ac"
+  },
+  {
+    "file": "opensans\\OpenSans-LightItalic.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/opensans/OpenSans-Italic%5Bwdth%2Cwght%5D.ttf",
+    "source_sha256": "fe269381e992f32e135801740998544d6235061e37c93ec067ad2be3edd5b17b",
+    "axes": {
+      "wght": 300,
+      "wdth": 100.0
+    },
+    "sha256": "f2d4d7c479a02ad0cfff062dae665189e31ef20006d399311f8b10d298b2ec0a"
+  },
+  {
+    "file": "opensans\\OpenSans-BoldItalic.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/opensans/OpenSans-Italic%5Bwdth%2Cwght%5D.ttf",
+    "source_sha256": "fe269381e992f32e135801740998544d6235061e37c93ec067ad2be3edd5b17b",
+    "axes": {
+      "wght": 700,
+      "wdth": 100.0
+    },
+    "sha256": "eb29aaca3fc9d220905dda23be4b5c17b03edfe00b8b94dfe6232ba168b6bebd"
+  },
+  {
+    "file": "opensans\\OFL.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/opensans/OFL.txt",
+    "sha256": "fbbbcfef55318de350562559b671360de6d597112ecc5c73881b05092db89602"
+  },
+  {
+    "file": "inter\\Inter-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf",
+    "source_sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031",
+    "axes": {
+      "opsz": 14.0,
+      "wght": 400
+    },
+    "sha256": "8ca7719e352a3971969386744157d648c05e3b1099c826e2da5498f0215ff57d"
+  },
+  {
+    "file": "inter\\Inter-Light.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf",
+    "source_sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031",
+    "axes": {
+      "opsz": 14.0,
+      "wght": 300
+    },
+    "sha256": "d7603559bbf29ae94e579dec62d2bb552d769125ea9f68c85de3f87f06f7f72b"
+  },
+  {
+    "file": "inter\\Inter-Bold.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf",
+    "source_sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031",
+    "axes": {
+      "opsz": 14.0,
+      "wght": 700
+    },
+    "sha256": "f6e1a412b86bcd289c8cb869fb25e3d6c262475dde4814fca954ad01d3ee0e13"
+  },
+  {
+    "file": "inter\\Inter-Italic.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter-Italic%5Bopsz%2Cwght%5D.ttf",
+    "source_sha256": "acd98e64795781b2058f07b18475e0ecee2a0fe2b42a49e2f9e37d0d6bf66ce6",
+    "axes": {
+      "opsz": 14.0,
+      "wght": 400
+    },
+    "sha256": "aaa199354d9e4751d03b13953ef35122fece704a28a2abdf2d4a947ff0798d61"
+  },
+  {
+    "file": "inter\\Inter-LightItalic.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter-Italic%5Bopsz%2Cwght%5D.ttf",
+    "source_sha256": "acd98e64795781b2058f07b18475e0ecee2a0fe2b42a49e2f9e37d0d6bf66ce6",
+    "axes": {
+      "opsz": 14.0,
+      "wght": 300
+    },
+    "sha256": "c0aff835855172ef1a7450fbfbbf6214e76a8413d887a48cc4e5b3d2c0216e58"
+  },
+  {
+    "file": "inter\\Inter-BoldItalic.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter-Italic%5Bopsz%2Cwght%5D.ttf",
+    "source_sha256": "acd98e64795781b2058f07b18475e0ecee2a0fe2b42a49e2f9e37d0d6bf66ce6",
+    "axes": {
+      "opsz": 14.0,
+      "wght": 700
+    },
+    "sha256": "a35b49d918a450449c87d933c041d541e237b75a57e95f1be4f6c9e3e7755096"
+  },
+  {
+    "file": "inter\\OFL.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt",
+    "sha256": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57"
+  },
+  {
+    "file": "lato\\Lato-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf",
+    "sha256": "d636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251"
+  },
+  {
+    "file": "lato\\Lato-Italic.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Italic.ttf",
+    "sha256": "e399c44efe1387100531d26c7e4800c5d12251b890d6654a3098c7c679cb1786"
+  },
+  {
+    "file": "lato\\Lato-Bold.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf",
+    "sha256": "8a0aace75d33794eece4b28187bfc1df0bbd2888b5d8a56e01788c8d65d16be1"
+  },
+  {
+    "file": "lato\\Lato-BoldItalic.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-BoldItalic.ttf",
+    "sha256": "62c1b7f0d2e74b45960154c3520efc337b553db0961bfdc950d5618334596cc8"
+  },
+  {
+    "file": "lato\\OFL.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/OFL.txt",
+    "sha256": "74ba064d03f1f1c4a952da936c3eb71866c34404916734de3cae73b34357e59e"
+  },
+  {
+    "file": "sourcesans3\\SourceSans3-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcesans3/SourceSans3%5Bwght%5D.ttf",
+    "source_sha256": "042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9",
+    "axes": {
+      "wght": 400
+    },
+    "sha256": "75268bb2b3e32cf400bd24fb8505ff9e16f431ae31a1113bbc59244ad79ea01e"
+  },
+  {
+    "file": "sourcesans3\\SourceSans3-Light.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcesans3/SourceSans3%5Bwght%5D.ttf",
+    "source_sha256": "042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9",
+    "axes": {
+      "wght": 300
+    },
+    "sha256": "79bfacfffd56b59389124068549db0196e2d1ce124b35a9dc756d168fcc94a79"
+  },
+  {
+    "file": "sourcesans3\\SourceSans3-Bold.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcesans3/SourceSans3%5Bwght%5D.ttf",
+    "source_sha256": "042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9",
+    "axes": {
+      "wght": 700
+    },
+    "sha256": "3094dc73c145530987bb3f7e1f0e8864e34982eae82c938874ce71392e41cf3a"
+  },
+  {
+    "file": "sourcesans3\\SourceSans3-Italic.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcesans3/SourceSans3-Italic%5Bwght%5D.ttf",
+    "source_sha256": "39e3ab05ccd7cb94907c31005bb5bec1d5432f0b096a2b782976e217a540eb6c",
+    "axes": {
+      "wght": 400
+    },
+    "sha256": "7d4e1061c3a7fada749178be4982e488eb2e01c51604431919873a7374ca09cc"
+  },
+  {
+    "file": "sourcesans3\\SourceSans3-LightItalic.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcesans3/SourceSans3-Italic%5Bwght%5D.ttf",
+    "source_sha256": "39e3ab05ccd7cb94907c31005bb5bec1d5432f0b096a2b782976e217a540eb6c",
+    "axes": {
+      "wght": 300
+    },
+    "sha256": "ee27d3d030905192e1e249c15de23c93ac9327ec137e1475d20064356056f028"
+  },
+  {
+    "file": "sourcesans3\\SourceSans3-BoldItalic.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcesans3/SourceSans3-Italic%5Bwght%5D.ttf",
+    "source_sha256": "39e3ab05ccd7cb94907c31005bb5bec1d5432f0b096a2b782976e217a540eb6c",
+    "axes": {
+      "wght": 700
+    },
+    "sha256": "a634aa69c01239a5693395d1b2ca53eb22394fbd395e5345555598cae0fd0e14"
+  },
+  {
+    "file": "sourcesans3\\OFL.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcesans3/OFL.txt",
+    "sha256": "09746787287a289323b0ec3cff4d1a4a801331b82b7207c1e186f5d26619a392"
+  },
+  {
+    "file": "lato\\Lato-Light.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Light.ttf",
+    "sha256": "cf2a774503baf418d584f49967bd160e1e03f087c13b25602f28024ec7788f08"
+  },
+  {
+    "file": "lato\\Lato-LightItalic.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-LightItalic.ttf",
+    "sha256": "700e6722fd14a10e7646347a6b14c486d4c364a373ba61c70e0b5ccee7811635"
   }
 ]

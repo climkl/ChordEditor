@@ -4,10 +4,14 @@ PDF coordinates are temporary extraction data. Songs retain only ordinary
 character-boundary chord anchors; unrecognized rows remain literal lyrics.
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
+import logging
 from pathlib import Path
 import re
 from statistics import median
+from threading import get_ident
 
 import pdfplumber
 from pdfplumber.page import Page
@@ -24,6 +28,30 @@ CHORD = re.compile(
     r"[A-G][#b♯♭]?(?:(?:maj|min|dim|aug|sus|add|omit|no|m|M|Δ|ø|°|\+|-|[#b♯♭]|\d+|[(),])+)?"
     r"(?:/[A-G][#b♯♭]?)?"
 )
+
+
+@contextmanager
+def _quiet_missing_font_bbox() -> Iterator[None]:
+    """Omit pdfminer's recoverable missing-box warning for this import only."""
+    thread = get_ident()
+
+    class MissingFontBoxFilter(logging.Filter):
+        def filter(self, record: logging.LogRecord) -> bool:
+            return not (
+                record.thread == thread
+                and record.getMessage() == (
+                    "Could not get FontBBox from font descriptor because "
+                    "None cannot be parsed as 4 floats"
+                )
+            )
+
+    logger = logging.getLogger("pdfminer.pdffont")
+    warning_filter = MissingFontBoxFilter()
+    logger.addFilter(warning_filter)
+    try:
+        yield
+    finally:
+        logger.removeFilter(warning_filter)
 
 
 @dataclass
@@ -270,7 +298,7 @@ def import_pdf(path: Path) -> Song:
     notes: list[str] = []
     footer_blocks: list[str] = []
     try:
-        with pdfplumber.open(path) as document:
+        with _quiet_missing_font_bbox(), pdfplumber.open(path) as document:
             for number, page in enumerate(document.pages, 1):
                 regions = _page_regions(page)
                 if not any(regions) and page.images:

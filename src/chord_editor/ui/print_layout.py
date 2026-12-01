@@ -5,8 +5,9 @@ import os
 from pathlib import Path
 import tempfile
 
-from PySide6.QtCore import QMarginsF, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter
+from PySide6.QtCore import QBuffer, QIODevice, QMarginsF, QPointF, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPageLayout, QPageSize, QPainter, QPdfWriter
+from PySide6.QtPdf import QPdfDocument
 
 from chord_editor.domain.document import Directive, LyricLine, Song
 from chord_editor.domain.metadata import song_key
@@ -23,6 +24,7 @@ class ExportOptions:
     include_chords: bool = True
     orientation: str = "portrait"
     include_key: bool = True
+    text_weight: str = "regular"
 
     @classmethod
     def for_song(cls, song):
@@ -33,7 +35,8 @@ class ExportOptions:
                    scale=saved.get("scale") if type(saved.get("scale")) is int and 60 <= saved["scale"] <= 180 else 100,
                    include_chords=saved.get("include_chords") if type(saved.get("include_chords")) is bool else True,
                    orientation=saved.get("orientation") if saved.get("orientation") in ("portrait", "landscape") else "portrait",
-                   include_key=saved.get("include_key") if type(saved.get("include_key")) is bool else True)
+                   include_key=saved.get("include_key") if type(saved.get("include_key")) is bool else True,
+                   text_weight=saved.get("text_weight") if saved.get("text_weight") in ("regular", "light") else "regular")
 
 
 @dataclass
@@ -51,16 +54,24 @@ class PrintLayout:
         if options.columns not in (1, 2) or not 60 <= options.scale <= 180:
             raise ValueError("Choose one or two columns and a scale between 60% and 180%.")
         self.options = options
+        if options.text_weight not in ("regular", "light"):
+            raise ValueError("Choose Regular or Light text weight.")
+        self.row_gap = 4 * options.scale / 100
+        self.section_gap = 20 * options.scale / 100
         if options.orientation not in ("portrait", "landscape"):
             raise ValueError("Choose portrait or landscape orientation.")
         self.width, self.height = (842.0, 595.0) if options.orientation == "landscape" else (595.0, 842.0)
         self.column_width = (self.width - self.margin * 2 - self.gutter * (options.columns - 1)) / options.columns
         self.fonts = {}
         family = font_family(song)
-        for kind, size, bold in (("lyric", 11, False), ("chord", 9, True), ("section", 11, True), ("title", 20, True), ("meta", 9, False), ("footer", 8, False), ("instruction", 9, False)):
+        for kind, size, bold in (("lyric", 11, False), ("chord", 10, True), ("section", 11, True), ("title", 18, True), ("meta", 9, False), ("footer", 9, False), ("instruction", 11, False)):
             font = QFont(family)
             font.setPixelSize(max(6, round(size * options.scale / 100)))
-            font.setBold(bold)
+            text_weight = QFont.Weight.Light if options.text_weight == "light" else QFont.Weight.Normal
+            font.setWeight(QFont.Weight.Bold if bold else text_weight)
+            # Preserve fractional glyph advances on the PDF's point-based grid.
+            # Screen hinting rounds small text to whole pixels and crowds letters.
+            font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
             self.fonts[kind] = font
         self.fonts["instruction"].setItalic(True)
         self.metrics = {name: QFontMetricsF(font) for name, font in self.fonts.items()}
@@ -73,6 +84,12 @@ class PrintLayout:
         self.key = song_key(song) if options.include_key else ""
         self.title_lines = self.wrap_text(self.title, self.width - self.margin * 2, "title")
         self.body_top = self.margin + len(self.title_lines) * self.line_height("title") + (20 if self.key else 10) + 12
+        description_lines = [text for paragraph in song.description.split("\n")
+                             for text in self.wrap_text(paragraph, self.column_width, "meta")] if song.description else []
+        self.header_description_lines = description_lines if len(description_lines) * (self.line_height("meta") + 2) < self.height / 4 else []
+        self.description_top = self.margin + len(self.title_lines) * self.line_height("title") + 4 + (20 if self.key else 0)
+        if self.header_description_lines:
+            self.body_top = self.description_top + len(description_lines) * (self.line_height("meta") + 2) + 24
         self.bottom = self.height - self.margin - 18
         self.footer_lines: list[str] = []
         if song.footer:
@@ -85,9 +102,18 @@ class PrintLayout:
                 raise ValueError("The footer is too long to fit on each page. Shorten the footer or reduce the export scale.")
         self.pages: list[list[tuple[float, float, PrintRow]]] = [[]]
         self.paginate(song)
+        self._pdf_data: bytes | None = None
 
     def line_height(self, kind):
         return max(self.metrics[kind].height(), self.fonts[kind].pixelSize() * 1.2)
+
+    def lyric_baseline(self, has_chords: bool) -> float:
+        if not has_chords:
+            return self.metrics["lyric"].ascent()
+        # Group the chord with its lyric, then leave air before the next pair.
+        chord_bottom = self.metrics["chord"].ascent() + self.metrics["chord"].descent()
+        lyric_top = self.metrics["lyric"].tightBoundingRect("Ag").top()
+        return chord_bottom + 2 * self.options.scale / 100 - lyric_top
 
     def wrap_text(self, text, width, kind="lyric"):
         return [text[start:end] for start, end in self.text_ranges(text, width, kind)]
@@ -164,9 +190,7 @@ class PrintLayout:
                             for a, b in self.text_ranges(line.text[overflow:], self.column_width)]
                     ranges = [(start, overflow, False)] + tail
                 continue
-            height = self.line_height("lyric") + 2
-            if chords:
-                height += self.line_height("chord") + 1
+            height = self.lyric_baseline(bool(chords)) + self.metrics["lyric"].descent() + self.row_gap
             if not line.text and not chords:
                 height *= 0.55
             rows.append(PrintRow(line.text[start:end], "lyric", height, chords))
@@ -178,7 +202,7 @@ class PrintLayout:
         if capacity < 50:
             raise ValueError("The title is too long to fit on the page at this scale.")
         groups = []
-        if song.description:
+        if song.description and not self.header_description_lines:
             description_rows = []
             for paragraph in song.description.split("\n"):
                 for text in self.wrap_text(paragraph, self.column_width, "meta"):
@@ -202,7 +226,7 @@ class PrintLayout:
         current_group = 0
 
         def page_limit():
-            heights = [sum(row.height for row in rows) + 12 for rows in groups[current_group:]]
+            heights = [sum(row.height for row in rows) + self.section_gap for rows in groups[current_group:]]
             total = sum(heights)
             if self.options.columns == 2 and heights and total <= capacity * 2:
                 prefix = 0
@@ -237,12 +261,12 @@ class PrintLayout:
                 x = self.margin + column * (self.column_width + self.gutter)
                 self.pages[-1].append((x, y, row))
                 y += row.height
-            y += 12
+            y += self.section_gap
 
     def draw_page(self, painter: QPainter, number: int):
         painter.save()
         painter.fillRect(QRectF(0, 0, self.width, self.height), QColor("white"))
-        painter.setPen(QColor("#17221c"))
+        painter.setPen(QColor("black"))
         painter.setFont(self.fonts["title"])
         y = self.margin
         for text in self.title_lines:
@@ -251,6 +275,10 @@ class PrintLayout:
         if self.key:
             painter.setFont(self.fonts["meta"])
             painter.drawText(QPointF(self.margin, y + 12), f"Key: {self.key}")
+        painter.setFont(self.fonts["meta"])
+        for index, text in enumerate(self.header_description_lines):
+            baseline = self.description_top + index * (self.line_height("meta") + 2) + self.metrics["meta"].ascent()
+            painter.drawText(QPointF(self.margin, baseline), text)
         for x, y, row in self.pages[number]:
             painter.save()
             painter.setClipRect(QRectF(x, self.body_top, self.column_width, self.bottom - self.body_top))
@@ -258,9 +286,9 @@ class PrintLayout:
                 painter.setFont(self.fonts["chord"])
                 for offset, symbol in row.chords:
                     draw_chord(painter, x + offset, y + self.metrics["chord"].ascent(), symbol)
-                y += self.line_height("chord") + 1
             painter.setFont(self.fonts[row.kind])
-            painter.drawText(QPointF(x, y + self.metrics[row.kind].ascent()), row.text)
+            baseline = self.lyric_baseline(bool(row.chords)) if row.kind == "lyric" else self.metrics[row.kind].ascent()
+            painter.drawText(QPointF(x, y + baseline), row.text)
             painter.restore()
         if self.footer_lines:
             painter.setPen(QColor("#dce3df"))
@@ -279,14 +307,22 @@ class PrintLayout:
         painter.restore()
 
     def page_image(self, number, width=680):
-        image = QImage(width, round(width * self.height / self.width), QImage.Format.Format_ARGB32_Premultiplied)
-        image.fill(QColor("white"))
-        painter = QPainter(image)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.scale(width / self.width, width / self.width)
-        self.draw_page(painter, number)
-        painter.end()
-        return image
+        # Preview the embedded fonts and glyph positions in the actual PDF.
+        buffer = QBuffer()
+        buffer.setData(self.pdf_data())
+        buffer.open(QIODevice.OpenModeFlag.ReadOnly)
+        document = QPdfDocument()
+        try:
+            document.load(buffer)
+            if document.status() != QPdfDocument.Status.Ready:
+                raise OSError("Could not load the PDF preview.")
+            size = QSize(width, round(width * self.height / self.width))
+            image = document.render(number, size)
+            if image.isNull():
+                raise OSError("Could not render the PDF preview.")
+            return image
+        finally:
+            document.close()
 
     def export_pdf(self, path: Path):
         with tempfile.NamedTemporaryFile(dir=path.parent, suffix=".pdf", delete=False) as stream:
@@ -298,7 +334,17 @@ class PrintLayout:
             temporary.unlink(missing_ok=True)
 
     def write_pdf(self, path):
-        writer = QPdfWriter(str(path))
+        Path(path).write_bytes(self.pdf_data())
+
+    def pdf_data(self) -> bytes:
+        if self._pdf_data is None:
+            self._pdf_data = self._render_pdf()
+        return self._pdf_data
+
+    def _render_pdf(self) -> bytes:
+        buffer = QBuffer()
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        writer = QPdfWriter(buffer)
         writer.setResolution(72)
         orientation = QPageLayout.Orientation.Landscape if self.options.orientation == "landscape" else QPageLayout.Orientation.Portrait
         writer.setPageLayout(QPageLayout(QPageSize(QPageSize.PageSizeId.A4), orientation, QMarginsF(0, 0, 0, 0)))
@@ -319,3 +365,4 @@ class PrintLayout:
             painter.end()
         del painter
         del writer
+        return bytes(buffer.data())

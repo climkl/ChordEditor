@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from chord_editor.services import chordpro, song_files, text_import, pdf_import
+from chord_editor.domain.preferences import set_preference
 from chord_editor.ui.editor_session import EditorSession
 from chord_editor.ui.icons import toolbar_icon
 from chord_editor.ui.start_page import StartPage
@@ -144,6 +145,11 @@ class MainWindow(QMainWindow):
             self.setWindowTitle(f'{label} — ChordEditor')
 
     def load_document(self, source, path=None, *, imported=False):
+        if imported:
+            song = chordpro.loads(source)
+            set_preference(song, "font", "Noto Sans")
+            set_preference(song, "export", {"text_weight": "light"})
+            source = chordpro.dumps(song)
         session = EditorSession(source, path, imported=imported)
         # The workspace routes shortcuts even when focus is on the tab bar.
         for action in session.editor_actions.values():

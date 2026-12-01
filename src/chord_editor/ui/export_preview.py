@@ -6,11 +6,13 @@ import re
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QFileDialog, QHBoxLayout, QLabel,
+    QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel,
     QMessageBox, QPushButton, QScrollArea, QToolButton, QVBoxLayout, QWidget,
 )
 
 from chord_editor.domain.document import Song
+from chord_editor.domain.preferences import set_preference
+from chord_editor.ui.fonts import FONT_CHOICES, selected_font
 from chord_editor.ui.print_layout import ExportOptions, PrintLayout
 from chord_editor.ui.icon_choice import IconChoice
 from chord_editor.ui.icons import toolbar_icon
@@ -60,6 +62,23 @@ class ExportPreview(QDialog):
         self.orientation.set_value(saved.orientation)
         settings.addWidget(self.orientation)
         settings.addSpacing(12)
+        settings.addWidget(QLabel("Song font"))
+        self.font_selector = QComboBox()
+        self.font_selector.addItems(FONT_CHOICES)
+        self.font_selector.setCurrentText(selected_font(song))
+        self.font_selector.setAccessibleName("Song font")
+        self.font_selector.setToolTip("Shared with the song editor and saved with the song")
+        settings.addWidget(self.font_selector)
+        settings.addSpacing(12)
+        settings.addWidget(QLabel("Text weight"))
+        self.text_weight = QComboBox()
+        self.text_weight.addItem("Regular", "regular")
+        self.text_weight.addItem("Light", "light")
+        self.text_weight.setCurrentIndex(self.text_weight.findData(saved.text_weight))
+        self.text_weight.setAccessibleName("Export text weight")
+        self.text_weight.setToolTip("Weight for lyrics and credits. Chords and headings stay bold.")
+        settings.addWidget(self.text_weight)
+        settings.addSpacing(12)
         settings.addWidget(QLabel("Export text scale"))
         self.scale = StepSlider(60, 180, saved.scale, step=5, suffix="%", label="Export scale")
         self.scale.setAccessibleName("Export text scale")
@@ -108,6 +127,8 @@ class ExportPreview(QDialog):
         self.scale.valueChanged.connect(self.schedule_preview)
         self.include_chords.toggled.connect(self.schedule_preview)
         self.include_key.toggled.connect(self.schedule_preview)
+        self.font_selector.currentTextChanged.connect(self.change_font)
+        self.text_weight.currentIndexChanged.connect(self.schedule_preview)
         self.preview_scale.valueChanged.connect(self.render_pages)
         self.export_button.clicked.connect(self.export_pdf)
         self.toast = Toast(self)
@@ -118,6 +139,7 @@ class ExportPreview(QDialog):
             columns=self.columns.value(), scale=self.scale.value(),
             include_chords=self.include_chords.isChecked(),
             orientation=self.orientation.value(), include_key=self.include_key.isChecked(),
+            text_weight=self.text_weight.currentData(),
         )
 
     def schedule_preview(self):
@@ -125,16 +147,22 @@ class ExportPreview(QDialog):
         self.export_status.clear()
         self.refresh_timer.start()
 
+    def change_font(self, family: str):
+        if family == selected_font(self.song):
+            return
+        set_preference(self.song, "font", family)
+        self.schedule_preview()
+
     def refresh_preview(self):
         try:
             self.layout_preview = PrintLayout(self.song, self.options())
-        except ValueError as error:
+            self.render_pages()
+        except (OSError, ValueError) as error:
             self.layout_preview = None
             self.export_button.setEnabled(False)
             self.export_status.setText(str(error))
             return
         self.export_button.setEnabled(True)
-        self.render_pages()
         count = len(self.layout_preview.pages)
         self.page_count.setText(f"{count} {'page' if count == 1 else 'pages'}")
 
@@ -156,8 +184,10 @@ class ExportPreview(QDialog):
 
     def export_pdf(self):
         # Apply any pending settings before opening the final save dialog.
+        pending = self.refresh_timer.isActive()
         self.refresh_timer.stop()
-        self.refresh_preview()
+        if pending or self.layout_preview is None or self.options() != self.layout_preview.options:
+            self.refresh_preview()
         if self.layout_preview is None:
             return
         name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", self.layout_preview.title).strip(" .") or "Song"

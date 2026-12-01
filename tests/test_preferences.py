@@ -15,7 +15,7 @@ class PreferenceTests(unittest.TestCase):
         self.assertEqual(get_preference(restored, "export"), options)
         self.assertEqual(get_preference(restored, "font"), "Noto Serif")
         self.assertEqual([block.name for block in section_blocks(restored)], ["Verse"])
-        set_preference(restored, "font", "Roboto Mono")
+        set_preference(restored, "font", "Inter")
         self.assertEqual(chordpro.dumps(restored).count("chordeditor_font"), 1)
 
     def test_malformed_app_metadata_is_preserved_and_uses_default(self):

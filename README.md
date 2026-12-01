@@ -35,11 +35,36 @@ is approximate: drag individual chords to adjust phrasing afterward.
 
 ## PDF preview
 
+The song font selector includes Inter, Lato, Noto Sans, Noto Serif, Open Sans,
+and Source Sans 3. These Google Fonts are bundled with their SIL
+Open Font License notices, so they work offline without installing system fonts.
+Executable distributions must include the bundled `assets/fonts` folder and its
+license notices. Choose a font in the editor toolbar or the export panel's
+**Song font** selector. Both controls share the same saved song setting and
+apply it to the song editor and PDF export.
+Bundled fonts use separate static weight faces so Windows PDF exports preserve
+regular lyrics alongside bold chords and headings.
+
 Use **Preview scale** above the export preview to zoom from 50% to 250% for
 easier reading. This changes only the preview. **Export text scale** controls
 the text size and layout in the exported PDF.
+The preview renders the generated PDF, and exporting saves that same document.
+Use **Text weight** to choose Regular (400) or Light (300) for PDF lyrics and
+credits. Chords, headings, and the title stay bold. New songs and PDF, text, and
+Word imports start with Noto Sans and Light export weight. Opened ChordPro files
+(`.cho`, `.chopro`, `.chordpro`) retain their settings; songs without
+saved weight settings use Regular. This per-song export setting does not change
+the editor's text weight.
 Use **Include key** to show or hide the song's key in the preview and PDF.
 This setting is saved with the song and is enabled by default.
+
+Preview and export use the editor's selected font, including the system font
+when **System default** is selected. Chords, section
+headings, and the title use bold. At 100% export scale, the PDF uses 11-point
+lyrics, 10-point chords, an 18-point title, and compact line spacing.
+Chords sit close to their lyrics, with extra space between lyric/chord pairs and
+between sections. PDF imports preserve song content rather than the original
+page design, logos, or exact spacing.
 
 ## Tests
 

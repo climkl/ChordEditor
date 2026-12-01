@@ -7,11 +7,15 @@ from PySide6.QtWidgets import QApplication
 
 from chord_editor.domain.preferences import get_preference
 
-FONT_CHOICES = ("System default", "Noto Sans", "Noto Serif", "Roboto Mono")
+FONT_CHOICES = (
+    "System default", "Inter", "Lato", "Noto Sans", "Noto Serif",
+    "Open Sans", "Source Sans 3",
+)
 _loaded = False
 
 
 def load_bundled_fonts():
+    # Bundle static faces: Qt's Windows PDF backend aliases variable weights.
     global _loaded
     if _loaded:
         return

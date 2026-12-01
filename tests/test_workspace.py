@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -14,6 +15,10 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QWidget
 
 from chord_editor.services import chordpro
+from chord_editor.domain.document import LyricLine
+from chord_editor.domain.preferences import set_preference
+from chord_editor.ui.fonts import selected_font
+from chord_editor.ui.print_layout import ExportOptions
 from chord_editor.ui.main_window import MainWindow
 from chord_editor.ui.lyric_line import LyricLineWidget
 
@@ -61,6 +66,44 @@ class WorkspaceTests(unittest.TestCase):
         self.assertIsNone(self.window.active_session())
         self.assertEqual(self.window.session_tabs.count(), 0)
 
+    def test_new_song_defaults_to_noto_sans_and_light_and_keeps_them_after_save(self):
+        first = self.window.new_song()
+        self.assertEqual(first.toolbar.font_selector.currentText(), "Noto Sans")
+        self.assertEqual(ExportOptions.for_song(first.song).text_weight, "light")
+        self.assertTrue(first.dirty)
+        original = chordpro.dumps(first.song)
+        self.window.return_to_start()
+        second = self.window.new_song()
+        self.assertEqual(chordpro.dumps(first.song), original)
+        self.assertIsNot(first.song, second.song)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "new.cho"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+                self.assertTrue(first.save_song())
+            self.assertTrue(self.window.close_session(0))
+            reopened = self.window.open_song(path=path)
+            self.assertEqual(selected_font(reopened.song), "Noto Sans")
+            self.assertEqual(ExportOptions.for_song(reopened.song).text_weight, "light")
+            self.assertFalse(reopened.dirty)
+
+    def test_new_song_defaults_do_not_change_opened_song_preferences(self):
+        sources = ["[C]Existing song"]
+        configured = chordpro.loads("[G]Configured song")
+        set_preference(configured, "font", "Lato")
+        set_preference(configured, "export", {"text_weight": "regular"})
+        sources.append(chordpro.dumps(configured))
+        with tempfile.TemporaryDirectory() as folder:
+            for index, source in enumerate(sources):
+                path = Path(folder) / f"existing-{index}.cho"
+                path.write_text(source, encoding="utf-8")
+                existing = self.window.open_song(path=path)
+                before = chordpro.dumps(existing.song)
+                self.window.new_song()
+                self.assertEqual(chordpro.dumps(existing.song), before)
+                self.assertEqual(selected_font(existing.song), "System default" if index == 0 else "Lato")
+                self.assertEqual(ExportOptions.for_song(existing.song).text_weight, "regular")
+                self.assertFalse(existing.dirty)
+
     def test_pdf_import_can_be_edited_undone_saved_and_closed_independently(self):
         from chord_editor.domain.document import Chord, LyricLine
         from chord_editor.ui.print_layout import ExportOptions, PrintLayout
@@ -79,6 +122,8 @@ class WorkspaceTests(unittest.TestCase):
             self.assertIsNone(second.path)
             self.assertTrue(second.dirty)
             self.assertIn('Review chord positions', second.toast.text())
+            self.assertEqual(selected_font(second.song), "Noto Sans")
+            self.assertEqual(ExportOptions.for_song(second.song).text_weight, "light")
             self.assertEqual(chordpro.dumps(first.song), before)
             self.assertTrue(first.dirty)
             line = next(line for line in second.song.lines if isinstance(line, LyricLine) and line.text == 'Sing together')
@@ -229,12 +274,31 @@ class WorkspaceTests(unittest.TestCase):
             self.assertIs(self.window.active_session(), second)
             self.assertIsNone(second.path)
             self.assertTrue(second.dirty)
+            self.assertEqual(selected_font(second.song), "Noto Sans")
+            self.assertEqual(ExportOptions.for_song(second.song).text_weight, "light")
             destination = Path(folder) / "song.cho"
             with patch.object(QFileDialog, "getSaveFileName", return_value=(str(destination), "")), \
                  patch.object(self.window, "remember"):
                 self.assertTrue(second.save_song())
             self.assertEqual(path.read_text(encoding="utf-8"), "Sing [loud]")
-            self.assertEqual(chordpro.loads(destination.read_text(encoding="utf-8")).lines[1].text, "Sing [loud]")
+            restored = chordpro.loads(destination.read_text(encoding="utf-8"))
+            self.assertEqual([line.text for line in restored.lines if isinstance(line, LyricLine)], ["Sing [loud]"])
+            self.assertEqual(selected_font(restored), "Noto Sans")
+            self.assertEqual(ExportOptions.for_song(restored).text_weight, "light")
+
+    def test_word_import_uses_new_song_font_and_weight_defaults(self):
+        xml = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Original lyrics</w:t></w:r></w:p></w:body></w:document>'
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "lyrics.DOCX"
+            with ZipFile(path, "w") as archive:
+                archive.writestr("word/document.xml", xml)
+            original = path.read_bytes()
+            session = self.window.import_text(path=path)
+            self.assertEqual(selected_font(session.song), "Noto Sans")
+            self.assertEqual(ExportOptions.for_song(session.song).text_weight, "light")
+            self.assertIsNone(session.path)
+            self.assertTrue(session.dirty)
+            self.assertEqual(path.read_bytes(), original)
 
     def test_open_existing_file_activates_already_open_tab(self):
         with tempfile.TemporaryDirectory() as folder:

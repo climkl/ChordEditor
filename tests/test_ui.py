@@ -572,15 +572,41 @@ class EditorTests(unittest.TestCase):
             dialog.scale.setValue(130)
             dialog.include_chords.setChecked(False)
             dialog.include_key.setChecked(False)
+            dialog.text_weight.setCurrentIndex(dialog.text_weight.findData("light"))
             return 0
         with patch("chord_editor.ui.editor_session.ExportPreview.exec", change_settings):
             self.window.open_export_preview()
         self.assertTrue(self.window.dirty)
         reopened = chordpro.loads(chordpro.dumps(self.window.song))
         dialog = ExportPreview(reopened)
-        self.assertEqual(dialog.options(), ExportOptions(2, 130, False, "landscape", include_key=False))
+        self.assertEqual(dialog.options(), ExportOptions(2, 130, False, "landscape", include_key=False, text_weight="light"))
         self.assertFalse(dialog.options_modified)
         dialog.close()
+
+    def test_export_font_shares_song_setting_and_is_undoable_and_session_local(self):
+        other = EditorSession("[G]Other")
+        self.addCleanup(other.close)
+        self.window.load_document("[C]Sing")
+        def change_font(dialog):
+            self.assertEqual(dialog.font_selector.currentText(), "System default")
+            dialog.font_selector.setCurrentText("Lato")
+            return 0
+        with patch("chord_editor.ui.editor_session.ExportPreview.exec", change_font):
+            self.window.open_export_preview()
+        self.assertTrue(self.window.dirty)
+        self.assertEqual(self.window.toolbar.font_selector.currentText(), "Lato")
+        self.assertEqual(self.window.findChild(LyricLineWidget).editor.font().family(), "Lato")
+        restored = chordpro.loads(chordpro.dumps(self.window.song))
+        self.assertEqual(get_preference(restored, "font"), "Lato")
+        self.assertEqual(other.toolbar.font_selector.currentText(), "System default")
+        self.assertFalse(other.dirty)
+        dialog = ExportPreview(restored)
+        self.addCleanup(dialog.close)
+        self.assertEqual(dialog.font_selector.currentText(), "Lato")
+        self.window.undo()
+        self.assertEqual(self.window.toolbar.font_selector.currentText(), "System default")
+        self.window.redo()
+        self.assertEqual(self.window.toolbar.font_selector.currentText(), "Lato")
 
 
 

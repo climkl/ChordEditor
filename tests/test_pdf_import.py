@@ -1,8 +1,10 @@
 """Generate original PDF charts to test extraction and character anchors."""
 
 from pathlib import Path
+import logging
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from chord_editor.domain.document import Chord, Directive, LyricLine
 from chord_editor.services import chordpro, pdf_import
@@ -11,10 +13,18 @@ from chord_editor.services.pdf_sections import detect_pdf_heading
 
 
 def write_pdf(path: Path, pages: list[list[tuple[float, float, int, str]]],
-              font: str = "Courier", *, image: bool = False) -> None:
+              font: str = "Courier", *, image: bool = False,
+              font_descriptor: str | None = None) -> None:
     """Small PDF fixtures need no extra test dependency or committed binaries."""
     objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"",
                f"<< /Type /Font /Subtype /Type1 /BaseFont /{font} >>".encode()]
+    if font_descriptor is not None:
+        objects[2] = (
+            "<< /Type /Font /Subtype /Type1 /BaseFont /FixtureFont "
+            "/FirstChar 0 /LastChar 255 /Widths [" + "600 " * 256 + "] "
+            "/FontDescriptor << /Type /FontDescriptor /FontName /FixtureFont "
+            "/Flags 32 /Ascent 800 /Descent -200 " + font_descriptor + " >> >>"
+        ).encode()
     page_ids = []
     for rows in pages:
         page_id = len(objects) + 1
@@ -72,6 +82,28 @@ class PdfImportTests(unittest.TestCase):
         self.assertEqual(song.lines[:3], [Directive("{title: Original morning}"),
                                          Directive("{key: G}"), Directive("{comment: Verse 1}")])
         self.assertEqual(song.lines[3], LyricLine("Singing", [Chord(0, "G"), Chord(2, "D/F#"), Chord(6, "Am7")]))
+
+    def test_missing_font_bbox_imports_text_and_anchors_without_warning(self):
+        with self.assertNoLogs("pdfminer.pdffont", level="WARNING"):
+            song = self.load([[(72, 696, 6, "C"), (86.4, 696, 6, "G"),
+                               (72, 680, 12, "Singing")]], font_descriptor="")
+        self.assertEqual(song.lines[1], LyricLine("Singing", [Chord(0, "C"), Chord(2, "G")]))
+
+    def test_malformed_font_bbox_warning_remains_visible(self):
+        with self.assertLogs("pdfminer.pdffont", level="WARNING") as logs:
+            self.load([[(72, 680, 12, "Original lyric")]],
+                      font_descriptor="/FontBBox [0 1 2]")
+        self.assertTrue(any("[0, 1, 2] cannot be parsed as 4 floats" in message
+                            for message in logs.output))
+
+    def test_failed_import_restores_missing_font_bbox_warning(self):
+        logger = logging.getLogger("pdfminer.pdffont")
+        filters = list(logger.filters)
+        write_pdf(self.path, [[(72, 680, 12, "Original lyric")]])
+        with patch.object(pdf_import, "_page_regions", side_effect=ValueError("Failed extraction")):
+            with self.assertRaisesRegex(ValueError, "Failed extraction"):
+                pdf_import.import_pdf(self.path)
+        self.assertEqual(logger.filters, filters)
 
     def test_proportional_character_positions_and_end_boundary(self):
         song = self.load([[(85.992, 696, 12, "C"), (72, 680, 12, "Wiii"),
@@ -212,6 +244,27 @@ class PdfImportTests(unittest.TestCase):
         self.assertEqual(blocks[0].rows[0][1], LyricLine('|  |  |', [Chord(2, 'C'), Chord(5, 'F')]))
         self.assertEqual(blocks[1].rows[0][1], LyricLine('|  |  |', [Chord(2, 'G'), Chord(5, 'C')]))
 
+    def test_preamble_and_footer_become_separate_plain_text_fields(self):
+        song = self.load([[(40, 750, 20, 'Original song'),
+                           (40, 725, 9, 'Original writer | Guest writer'),
+                           (40, 708, 9, 'Key - C | Tempo - 53 | Time - 6/8'),
+                           (40, 680, 12, 'VERSE 1'), (40, 660, 12, 'C'),
+                           (40, 644, 12, 'Unaccompanied words also belong here'),
+                           (40, 620, 12, 'A lyric with no chord above it'),
+                           (40, 100, 9, 'CCLI Song No. 12345'),
+                           (40, 85, 9, 'For use solely under the original terms')]])
+        self.assertEqual(song.description.split('\n'),
+                         ['Original writer | Guest writer', 'Key - C | Tempo - 53 | Time - 6/8'])
+        self.assertEqual(song.footer.split('\n'),
+                         ['CCLI Song No. 12345', 'For use solely under the original terms'])
+        self.assertIn(Directive('{key: C}'), song.lines)
+        blocks = section_blocks(song)
+        self.assertEqual([block.name for block in blocks], ['VERSE 1'])
+        lyrics = [line for line in song.lines if isinstance(line, LyricLine)]
+        self.assertEqual([line.text for line in lyrics],
+                         ['Unaccompanied words also belong here', 'A lyric with no chord above it'])
+        self.assertEqual(lyrics[0].chords, [Chord(0, 'C')])
+
     def test_chord_row_with_trailing_instruction_maps_onto_following_lyric(self):
         song = self.load([[(72, 730, 12, 'Bridge'),
                            (72, 696, 9, 'G(4)'), (136.8, 696, 9, 'F2'), (216, 696, 9, 'C'),
@@ -252,24 +305,3 @@ class PdfImportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-    def test_preamble_and_footer_become_separate_plain_text_fields(self):
-        song = self.load([[(40, 750, 20, 'Original song'),
-                           (40, 725, 9, 'Original writer | Guest writer'),
-                           (40, 708, 9, 'Key - C | Tempo - 53 | Time - 6/8'),
-                           (40, 680, 12, 'VERSE 1'), (40, 660, 12, 'C'),
-                           (40, 644, 12, 'Unaccompanied words also belong here'),
-                           (40, 620, 12, 'A lyric with no chord above it'),
-                           (40, 100, 9, 'CCLI Song No. 12345'),
-                           (40, 85, 9, 'For use solely under the original terms')]])
-        self.assertEqual(song.description.split('\n'),
-                         ['Original writer | Guest writer', 'Key - C | Tempo - 53 | Time - 6/8'])
-        self.assertEqual(song.footer.split('\n'),
-                         ['CCLI Song No. 12345', 'For use solely under the original terms'])
-        self.assertIn(Directive('{key: C}'), song.lines)
-        blocks = section_blocks(song)
-        self.assertEqual([block.name for block in blocks], ['Verse 1'])
-        lyrics = [line for line in song.lines if isinstance(line, LyricLine)]
-        self.assertEqual([line.text for line in lyrics],
-                         ['Unaccompanied words also belong here', 'A lyric with no chord above it'])
-        self.assertEqual(lyrics[0].chords, [Chord(0, 'C')])
