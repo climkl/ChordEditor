@@ -2,9 +2,6 @@
 
 import re
 
-from chord_editor.domain.sections import detect_heading
-
-
 PDF_HEADING = re.compile(
     r"(verse|chorus|pre\s*-?\s*chorus|post\s*-?\s*chorus|bridge|tag|intro|outro|"
     r"refrain|interlude|ending|instrumental|turnaround|vamp|solo|breakdown)"
@@ -13,16 +10,13 @@ PDF_HEADING = re.compile(
 
 
 def detect_pdf_heading(text: str) -> str | None:
-    """Accept compact numbering and wrappers, but require the whole label."""
-    heading = detect_heading(text)
-    if heading:
-        return heading
+    """Normalize label spacing and wrappers while preserving printed case."""
     candidate = text.strip().rstrip(":").strip()
     if len(candidate) >= 2 and (candidate[0], candidate[-1]) in (("[", "]"), ("(", ")")):
-        candidate = candidate[1:-1].strip()
+        candidate = candidate[1:-1].strip().rstrip(":").strip()
     match = PDF_HEADING.fullmatch(candidate)
     if not match:
         return None
     name, number = match.groups()
-    name = re.sub(r"^(pre|post)\s*-?\s*chorus$", r"\1-Chorus", name, flags=re.I).title()
+    name = re.sub(r"^(pre|post)\s*-?\s*(chorus)$", r"\1-\2", name, flags=re.I)
     return f"{name} {number}" if number else name

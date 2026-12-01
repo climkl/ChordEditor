@@ -162,8 +162,8 @@ class PdfImportTests(unittest.TestCase):
         self.assertEqual(song.lines[0], Directive('{title: Original chart}'))
         blocks = [block for block in section_blocks(song) if block.header_index is not None]
         self.assertEqual([block.name for block in blocks],
-                         ['Verse 1', 'Chorus 1', 'Turnaround', 'Verse 2',
-                          'Chorus 2', 'Instrumental', 'Bridge', 'Ending'])
+                         ['VERSE 1', 'CHORUS 1', 'TURNAROUND', 'VERSE 2',
+                          'CHORUS 2', 'INSTRUMENTAL', 'BRIDGE', 'ENDING'])
         for block, expected in zip(blocks, ['First verse line', 'First chorus line', '| C | C/F |',
                                            'Second verse line', 'Second chorus line', '| G | F |',
                                            'Bridge lyric', 'Last lyric']):
@@ -186,16 +186,17 @@ class PdfImportTests(unittest.TestCase):
     def test_chords_never_attach_across_column_boundaries(self):
         song = self.load([[(40, 700, 12, 'VERSE 1'), (330, 700, 12, 'CHORUS 1'),
                            (40, 680, 12, 'C'), (330, 680, 12, 'Other column lyric')]])
-        verse = next(block for block in section_blocks(song) if block.name == 'Verse 1')
-        chorus = next(block for block in section_blocks(song) if block.name == 'Chorus 1')
+        verse = next(block for block in section_blocks(song) if block.name == 'VERSE 1')
+        chorus = next(block for block in section_blocks(song) if block.name == 'CHORUS 1')
         self.assertEqual(verse.rows[0][1], LyricLine('', [Chord(0, 'C')]))
         self.assertEqual(chorus.rows[0][1], LyricLine('Other column lyric'))
 
     def test_pdf_section_labels_require_whole_rows(self):
-        for text, expected in [('VERSE1', 'Verse 1'), ('CHORUS2', 'Chorus 2'),
-                               ('[INSTRUMENTAL]', 'Instrumental'), ('TURNAROUND', 'Turnaround'),
-                               ('(Bridge 2)', 'Bridge 2'), ('PRE - CHORUS 1', 'Pre-Chorus 1'),
-                               ('POST CHORUS', 'Post-Chorus'), ('SOLO', 'Solo')]:
+        for text, expected in [('VERSE1', 'VERSE 1'), ('CHORUS2', 'CHORUS 2'),
+                               ('[INSTRUMENTAL]', 'INSTRUMENTAL'), ('TURNAROUND', 'TURNAROUND'),
+                               ('(Bridge 2)', 'Bridge 2'), ('PRE - CHORUS 1', 'PRE-CHORUS 1'),
+                               ('POST CHORUS', 'POST-CHORUS'), ('SOLO', 'SOLO'),
+                               ('[pre chorus2]', 'pre-chorus 2'), ('ChOrUs 2', 'ChOrUs 2')]:
             with self.subTest(text=text):
                 self.assertEqual(detect_pdf_heading(text), expected)
         for text in ['Sing the chorus again', 'Instrumental music fills the room',
@@ -207,7 +208,7 @@ class PdfImportTests(unittest.TestCase):
         song = self.load([[(40, 700, 12, 'TURNAROUND'), (40, 680, 12, '| C | F |'),
                            (40, 650, 12, 'INSTRUMENTAL'), (40, 630, 12, '| G | C |')]])
         blocks = section_blocks(song)
-        self.assertEqual([block.name for block in blocks], ['Turnaround', 'Instrumental'])
+        self.assertEqual([block.name for block in blocks], ['TURNAROUND', 'INSTRUMENTAL'])
         self.assertEqual(blocks[0].rows[0][1], LyricLine('|  |  |', [Chord(2, 'C'), Chord(5, 'F')]))
         self.assertEqual(blocks[1].rows[0][1], LyricLine('|  |  |', [Chord(2, 'G'), Chord(5, 'C')]))
 
