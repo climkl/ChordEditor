@@ -14,7 +14,7 @@ def chord_runs(symbol: str) -> list[tuple[str, bool]]:
         match = re.fullmatch(
             r"([A-G][#b♯♭]?(?:m(?!aj))?)([A-Za-z0-9#b♯♭+°øΔ(),.-]*)(/[A-G][#b♯♭]?)?", token
         )
-        if match and any(char.isdigit() for char in match[2]):
+        if match and (match[2] == "sus" or any(char.isdigit() for char in match[2])):
             runs.extend(((match[1], False), (match[2], True)))
             if match[3]:
                 runs.append((match[3], False))

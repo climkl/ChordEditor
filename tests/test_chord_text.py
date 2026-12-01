@@ -24,6 +24,9 @@ class ChordTextTests(unittest.TestCase):
         for symbol, expected in (
             ("G(4)", [("G", False), ("(4)", True)]),
             ("F2", [("F", False), ("2", True)]),
+            ("Gsus", [("G", False), ("sus", True)]),
+            ("Gsus/B", [("G", False), ("sus", True), ("/B", False)]),
+            ("Dsus4", [("D", False), ("sus4", True)]),
             ("F#m7/C#", [("F#m", False), ("7", True), ("/C#", False)]),
             ("Cmaj7", [("C", False), ("maj7", True)]),
             ("G/B", [("G/B", False)]),
@@ -33,6 +36,7 @@ class ChordTextTests(unittest.TestCase):
             with self.subTest(symbol=symbol):
                 self.assertEqual(chord_runs(symbol), expected)
         self.assertEqual(chord_html("G(4)  F2"), "G<sup>(4)</sup>  F<sup>2</sup>")
+        self.assertEqual(chord_html("Gsus"), "G<sup>sus</sup>")
         self.assertEqual(chord_html("<unknown>"), "&lt;unknown&gt;")
 
     def test_inline_edit_undo_source_and_export_preserve_symbols(self):
