@@ -115,6 +115,31 @@ class ChordOnlyTests(unittest.TestCase):
         self.assertTrue(all(button.font() == row.lane.buttons[0].font() for button in row.lane.buttons))
         self.assertEqual(chordpro.loads(chordpro.dumps(self.window.song)), self.window.song)
 
+    def test_chord_only_interactions_do_not_preview_lyric_anchors(self):
+        for source in ("[C][G]", "| [C] | [G] :|"):
+            with self.subTest(source=source):
+                self.window.load_document("{comment: Interlude}\n" + source)
+                self.app.processEvents()
+                row = self.row()
+                lane = row.lane
+                chord = row.line.chords[0]
+                lane.hover_chord(chord, True)
+                self.assertIsNone(row.editor.anchor_preview)
+                # Painting a hovered interlude must never look for a lyric
+                # character to connect to, including visible bar markers.
+                with patch.object(row.editor, "preview_span", wraps=row.editor.preview_span) as preview:
+                    lane.grab()
+                    preview.assert_not_called()
+                lane.preview_pointer(lane.buttons[0].x())
+                self.assertIsNone(row.editor.anchor_preview)
+                lane.edit_chord(chord)
+                self.assertIsNone(row.editor.anchor_preview)
+                lane.finish_edit(False)
+                lane.show_drop_anchor(chord.offset)
+                self.assertIsNone(row.editor.anchor_preview)
+                lane.show_drop_anchor(None)
+                self.assertEqual(chordpro.dumps(self.window.song), "{comment: Interlude}\n" + source)
+
     def test_chord_only_pdf_rows_use_chord_font_wrap_and_hide_in_lyrics_only_export(self):
         self.window.load_document("{comment: Intro}\n" + "[F#m7/C#]" * 50)
         layout = PrintLayout(self.window.song, ExportOptions(columns=2))

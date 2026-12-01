@@ -199,7 +199,8 @@ class ChordLane(QWidget):
             for x, symbol in self._markers:
                 painter.drawText(x, baseline, symbol)
             painter.end()
-        if self._hover_chord is not None and not self._editing and self._drop_anchor is None:
+        if (not self.line.is_chord_only and self._hover_chord is not None
+                and not self._editing and self._drop_anchor is None):
             button = next((item for item in self.buttons if item.chord is self._hover_chord), None)
             if button is not None:
                 painter = QPainter(self)
@@ -278,7 +279,7 @@ class ChordLane(QWidget):
             return
         if active:
             self._hover_chord = chord
-            self.editor.set_anchor_preview(chord.offset)
+            self.editor.set_anchor_preview(None if self.line.is_chord_only else chord.offset)
         elif self._hover_chord is chord:
             self._hover_chord = None
             self.editor.set_anchor_preview(None)
@@ -288,7 +289,7 @@ class ChordLane(QWidget):
         if self._editing or self._drop_anchor is not None:
             return
         anchor = self._hover_chord.offset if self._hover_chord is not None else self.anchor_at(x)
-        self.editor.set_anchor_preview(anchor)
+        self.editor.set_anchor_preview(None if self.line.is_chord_only else anchor)
         self.update()
 
     def edit_chord(self, chord: Chord | None, offset: int = 0):
@@ -298,7 +299,7 @@ class ChordLane(QWidget):
         self._edited_chord = chord
         self._edited_offset = chord.offset if chord else offset
         self.sync_sequence_controls()
-        self.editor.set_anchor_preview(self._edited_offset)
+        self.editor.set_anchor_preview(None if self.line.is_chord_only else self._edited_offset)
         self.animation.stop()
         field = InlineChordEdit(chord.symbol if chord else "", self)
         field.setObjectName("inlineChordEditor")
@@ -379,7 +380,7 @@ class ChordLane(QWidget):
             self.animation.stop()
             self._hovered = True
             self.set_reveal(0.0 if self.line.chords else 1.0)
-        self.editor.set_anchor_preview(offset)
+        self.editor.set_anchor_preview(None if self.line.is_chord_only else offset)
 
     def anchor_at(self, x):
         if self.line.is_chord_only:
