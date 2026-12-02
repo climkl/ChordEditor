@@ -86,18 +86,38 @@ class Row:
 
     @property
     def chord_parts(self) -> tuple[list[Word], str] | None:
-        """Accept a chord row followed by a separated parenthesized instruction."""
-        for index, word in enumerate(self.words):
+        """Recognize annotated chord rows without losing their non-chord text.
+
+        Parenthesized notes may surround or interrupt the chords. Other text
+        requires at least three chords making up two thirds of the remaining
+        words, so a stray A or C in an ordinary lyric is not enough evidence.
+        """
+        chords: list[Word] = []
+        notes: list[str] = []
+        extra_words = 0
+        index = 0
+        while index < len(self.words):
+            word = self.words[index]
             if CHORD.fullmatch(word.text):
-                continue
-            if index == 0:
+                chords.append(word)
+            elif word.text.startswith("("):
+                end = index
+                while end < len(self.words) and not self.words[end].text.endswith(")"):
+                    end += 1
+                note = " ".join(item.text for item in self.words[index:end + 1])
+                if not re.fullmatch(r"\([^(){}\r\n]+\)", note):
+                    return None
+                notes.append(note)
+                index = end
+            elif any(char in word.text for char in "(){}"):
                 return None
-            instruction = " ".join(item.text for item in self.words[index:])
-            gap = word.x - self.words[index - 1].end
-            if gap >= max(3, self.height * .4) and re.fullmatch(r"\([^(){}\r\n]+\)", instruction):
-                return self.words[:index], instruction
+            else:
+                notes.append(word.text)
+                extra_words += 1
+            index += 1
+        if not chords or (extra_words and (len(chords) < 3 or len(chords) < extra_words * 2)):
             return None
-        return self.words, ""
+        return chords, " ".join(notes)
 
     @property
     def is_chords(self) -> bool:
@@ -171,6 +191,10 @@ def _page_regions(page: Page) -> list[list[Row]]:
     if right_start - left_start < page.width * .3:
         return [_rows(page)]
     top = min(row.top for group in labels for row in group)
+    # A section can continue at the top of the other column, above the first
+    # printed heading. Include its chords and lyrics in column reading order;
+    # cropping at the heading can also drop a lyric that straddles that edge.
+    top = min([top, *(row.top for row in rows if row.is_chords and row.top < top)])
     # Copyright/license rows span the page and must follow both columns.
     footer = next((row for row in rows if row.top > top
                    and _is_footer(row.text)), None)
@@ -208,11 +232,22 @@ def _is_footer(text: str) -> bool:
                 or re.fullmatch(r"\d+\s*/\s*\d+", text))
 
 
+def _is_page_header(row: Row, page: Page) -> bool:
+    """Recognize top-right pagination, including 'Song title - 2'."""
+    x0, y0, x1, y1 = page.bbox
+    if row.top > y0 + (y1 - y0) * .075 or row.words[0].x < (x0 + x1) / 2:
+        return False
+    counter = r"(?:Page\s+)?\d+(?:\s*(?:/|of)\s*\d+)?"
+    if re.fullmatch(counter, row.text, re.I):
+        return True
+    return bool(re.fullmatch(r".+\s+[-–—]\s*" + counter, row.text, re.I))
+
+
 def _instrumental(text: str) -> LyricLine | None:
-    if "|" not in text:
+    if "|" not in text and "." not in text:
         return None
-    tokens = list(re.finditer(r"[|:]+|[^\s|:]+", text))
-    if not all(re.fullmatch(r"[|:]+", item[0]) or CHORD.fullmatch(item[0]) for item in tokens):
+    tokens = list(re.finditer(r"[|:]+|\.+|[^\s|:.]+", text))
+    if not all(re.fullmatch(r"[|:.]+", item[0]) or CHORD.fullmatch(item[0]) for item in tokens):
         return None
     line = LyricLine()
     previous = 0
@@ -220,7 +255,7 @@ def _instrumental(text: str) -> LyricLine | None:
         line.text += text[previous:item.start()]
         if CHORD.fullmatch(item[0]):
             line.chords.append(Chord(len(line.text), item[0]))
-        else:
+        elif not item[0].startswith("."):
             line.text += item[0]
         previous = item.end()
     line.text += text[previous:]
@@ -269,10 +304,12 @@ def _append_page(song: Song, rows: list[Row], *, first_page: bool,
             collect_preamble = False
             chord_words, instruction = row.chord_parts
             following = rows[index + 1] if index + 1 < len(rows) else None
-            # Never pair across pages, headings, metadata, or a large gap.
+            # Font boxes can overlap slightly even when the printed chord and
+            # lyric glyphs are on distinct rows. Use the extraction tolerance
+            # for that overlap; never pair across pages or structural breaks.
             if (following and not following.is_chords and not detect_heading(following.text)
                     and not _is_metadata(following.text)
-                    and 0 <= following.top - row.bottom <= max(18, row.height * 1.5)):
+                    and -3 <= following.top - row.bottom <= max(18, row.height * 1.5)):
                 line, positions = following.lyric()
                 line.chords = [Chord(min(range(len(positions)),
                                          key=lambda offset: abs(positions[offset] - word.x)), word.text)
@@ -306,9 +343,8 @@ def import_pdf(path: Path) -> Song:
                 has_sections = any(detect_heading(row.text) for rows in regions for row in rows)
                 page_footers: list[str] = []
                 for rows in regions:
-                    # Pagination is layout, not a reusable footer note. Only
-                    # remove isolated page counters in the page's bottom band.
-                    rows = [row for row in rows if not (
+                    # Pagination is layout, not lyrics or reusable notes.
+                    rows = [row for row in rows if not _is_page_header(row, page) and not (
                         row.top >= page.height * .85
                         and re.fullmatch(r"(?:Page\s+)?\d+\s*(?:/|of)\s*\d+", row.text, re.I))]
                     if rows:

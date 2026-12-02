@@ -739,6 +739,78 @@ class EditorTests(unittest.TestCase):
         self.window.undo()
         self.assertEqual(chordpro.dumps(self.window.song), "[Cm7/G]Sing")
 
+    def test_chord_entry_tab_commits_and_skips_to_words_without_losing_chords(self):
+        self.window.load_document("Sing   [D]along now")
+        self.window.show()
+        self.window.activateWindow()
+        self.app.processEvents()
+        lane = self.window.findChild(LyricLineWidget).lane
+        lane.edit_chord(None, 1)
+        QTest.keyClicks(lane.inline_editor, "Am")
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Tab)
+        self.app.processEvents()
+        self.assertEqual(lane._edited_offset, 7)
+        self.assertTrue(lane.inline_editor.hasFocus())
+        self.assertEqual(lane.editor.anchor_preview, 7)
+        self.assertTrue(self.window.dirty)
+        self.assertEqual(chordpro.dumps(self.window.song), "S[Am]ing   [D]along now")
+        QTest.keyClicks(lane.inline_editor, "G")
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Tab)
+        self.assertEqual(lane._edited_offset, 13)
+        self.assertEqual(chordpro.dumps(self.window.song), "S[Am]ing   [D][G]along now")
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Backtab)
+        self.assertEqual(lane._edited_offset, 7)
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Tab, Qt.KeyboardModifier.ShiftModifier)
+        self.assertEqual(lane._edited_offset, 0)
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Escape)
+        self.window.undo()
+        self.assertEqual(chordpro.dumps(self.window.song), "S[Am]ing   [D]along now")
+        self.window.redo()
+        self.assertEqual(chordpro.dumps(self.window.song), "S[Am]ing   [D][G]along now")
+        self.window.source_toggle.click()
+        self.assertEqual(self.window.source.toPlainText(), "S[Am]ing   [D][G]along now")
+
+    def test_chord_entry_arrows_step_characters_and_preserve_graphemes(self):
+        self.window.load_document("e\u0301\U0001f600 hi")
+        self.window.show()
+        self.window.activateWindow()
+        self.app.processEvents()
+        lane = self.window.findChild(LyricLineWidget).lane
+        lane.edit_chord(None, 0)
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Left)
+        self.assertEqual(lane._edited_offset, 0)
+        for expected in (2, 3, 4, 5, 6):
+            QTest.keyClick(lane.inline_editor, Qt.Key.Key_Right)
+            self.assertEqual(lane._edited_offset, expected)
+        field = lane.inline_editor
+        QTest.keyClicks(field, "C")
+        QTest.keyClick(field, Qt.Key.Key_Right)
+        self.assertIs(lane.inline_editor, field)
+        self.assertEqual(field.text(), "C")
+        QTest.keyClick(field, Qt.Key.Key_Left)
+        self.assertEqual(lane._edited_offset, 5)
+        QTest.keyClicks(lane.inline_editor, "G")
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Left)
+        self.assertEqual(lane._edited_offset, 4)
+        self.assertEqual(chordpro.dumps(self.window.song), "e\u0301\U0001f600 h[G]i[C]")
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Escape)
+        self.window.undo()
+        self.assertEqual(chordpro.dumps(self.window.song), "e\u0301\U0001f600 hi[C]")
+
+    def test_chord_navigation_empty_drafts_do_not_change_song_or_other_sessions(self):
+        other = EditorSession("[D]Other")
+        self.addCleanup(other.close)
+        self.window.load_document("A word")
+        lane = self.window.findChild(LyricLineWidget).lane
+        lane.edit_chord(None, 0)
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Tab)
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Right)
+        self.assertFalse(self.window.dirty)
+        self.assertEqual(chordpro.dumps(self.window.song), "A word")
+        self.assertEqual(chordpro.dumps(other.song), "[D]Other")
+        self.assertFalse(other.dirty)
+        lane.finish_edit(False)
+
     def test_hold_chord_moves_to_another_line_and_undo_restores(self):
         original = "{comment: Verse}\n[G]First\nSing again"
         self.window.load_document(original)
