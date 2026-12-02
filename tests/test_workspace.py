@@ -35,6 +35,10 @@ class WorkspaceTests(unittest.TestCase):
         self.addCleanup(self.settings_folder.cleanup)
         settings = QSettings(str(Path(self.settings_folder.name) / "settings.ini"),
                              QSettings.Format.IniFormat)
+        location = patch("chord_editor.ui.main_window.QStandardPaths.writableLocation",
+                         return_value=self.settings_folder.name)
+        location.start()
+        self.addCleanup(location.stop)
         with patch("chord_editor.ui.main_window.QSettings", return_value=settings):
             self.window = MainWindow()
 
@@ -263,6 +267,34 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual(other.start_page.recent_list.count(), 1)
             self.assertEqual(other.settings.value("recent_files", [], type=list), paths)
             self.assertIn("File not found", other.start_page.recent_list.item(0).toolTip())
+        finally:
+            other.close()
+            other.deleteLater()
+
+    def test_new_user_recents_open_editable_sample_copies(self):
+        from chord_editor.services.sample_songs import sample_directory
+
+        sources = sorted(sample_directory().glob("*.cho"), key=lambda p: p.name.casefold())
+        self.assertTrue(sources)
+        paths = self.window.settings.value("recent_files", [], type=list)
+        self.assertEqual([Path(p).name for p in paths], [p.name for p in sources])
+        for source, filename in zip(sources, paths):
+            self.assertEqual(Path(filename).parent, Path(self.settings_folder.name) / "samples")
+            self.assertEqual(Path(filename).read_bytes(), source.read_bytes())
+        self.window.start_page.recent_list.itemClicked.emit(
+            self.window.start_page.recent_list.item(0))
+        self.assertEqual(self.window.session_tabs.count(), 1)
+        self.assertEqual(self.window.active_session().path, Path(paths[0]))
+        self.assertFalse(self.window.active_session().dirty)
+
+    def test_startup_preserves_explicitly_empty_recents(self):
+        self.window.settings.setValue("recent_files", [])
+        with patch("chord_editor.ui.main_window.QSettings", return_value=self.window.settings), \
+                patch("chord_editor.ui.main_window.sample_songs.prepare_samples") as prepare:
+            other = MainWindow()
+        try:
+            prepare.assert_not_called()
+            self.assertEqual(other.start_page.recent_list.count(), 0)
         finally:
             other.close()
             other.deleteLater()

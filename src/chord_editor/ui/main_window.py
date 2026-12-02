@@ -2,14 +2,14 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QSettings, QSignalBlocker, QSize, Qt
+from PySide6.QtCore import QEvent, QSettings, QSignalBlocker, QSize, QStandardPaths, Qt
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QMainWindow, QStackedWidget,
     QTabBar, QToolButton, QVBoxLayout, QWidget, QMessageBox,
 )
 
-from chord_editor.services import chordpro, song_files, text_import, pdf_import
+from chord_editor.services import chordpro, song_files, text_import, pdf_import, sample_songs
 from chord_editor.domain.preferences import set_preference
 from chord_editor.ui.editor_session import EditorSession
 from chord_editor.ui.icons import toolbar_icon
@@ -17,6 +17,7 @@ from chord_editor.ui.start_page import StartPage
 from chord_editor.ui.session_tabs import SessionTabs
 from chord_editor.ui.navigation_guard import NavigationClickGuard
 from chord_editor.ui.about_dialog import AboutDialog
+from chord_editor.ui.toast import Toast
 
 
 class MainWindow(QMainWindow):
@@ -73,6 +74,7 @@ class MainWindow(QMainWindow):
         self.pages = QStackedWidget()
         self.navigation_guard = NavigationClickGuard(self.pages)
         self.start_page = StartPage()
+        self.toast = Toast(self.start_page)
         self.pages.addWidget(self.start_page)
         layout.addWidget(self.pages, 1)
         self.setCentralWidget(root)
@@ -97,6 +99,7 @@ class MainWindow(QMainWindow):
             action.setShortcut(shortcut)
             action.triggered.connect(callback)
             self.addAction(action)
+        self.initialize_recents()
         self.refresh_recents()
         self.return_to_start()
 
@@ -241,6 +244,18 @@ class MainWindow(QMainWindow):
             return session
         except (OSError, UnicodeError, ValueError) as error:
             QMessageBox.warning(self, 'Could not import document', str(error))
+
+    def initialize_recents(self) -> None:
+        if self.settings.contains('recent_files'):
+            return
+        destination = Path(QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.AppDataLocation)) / 'samples'
+        try:
+            paths = sample_songs.prepare_samples(destination)
+        except OSError as error:
+            self.toast.show_message(f'Could not prepare sample songs: {error}')
+            return
+        self.settings.setValue('recent_files', paths)
 
     def remember(self, path):
         paths = self.settings.value('recent_files', [], type=list)
