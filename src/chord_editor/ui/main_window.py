@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QSettings, QSignalBlocker, QSize, QStandardPaths, Qt
+from PySide6.QtCore import QEvent, QSignalBlocker, QSize, QStandardPaths, Qt
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QApplication, QFileDialog, QHBoxLayout, QMainWindow, QStackedWidget,
@@ -19,13 +19,15 @@ from chord_editor.ui.navigation_guard import NavigationClickGuard
 from chord_editor.ui.about_dialog import AboutDialog
 from chord_editor.ui.theme import apply_theme
 from chord_editor.ui.toast import Toast
+from chord_editor.settings import create_settings
+from chord_editor.settings import portable_directory, stored_recent_path, recent_file_path
 
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.resize(1080, 760)
-        self.settings = QSettings()
+        self.settings = create_settings()
         apply_theme(QApplication.instance(), self.settings.value("appearance/darkMode", False, type=bool))
         self._state_before_fullscreen = Qt.WindowState.WindowNoState
         root = QWidget()
@@ -275,30 +277,32 @@ class MainWindow(QMainWindow):
     def initialize_recents(self) -> None:
         if self.settings.contains('recent_files'):
             return
-        destination = Path(QStandardPaths.writableLocation(
-            QStandardPaths.StandardLocation.AppDataLocation)) / 'samples'
+        portable = portable_directory()
+        destination = ((portable / 'ChordEditor-data') if portable else Path(QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.AppDataLocation))) / 'samples'
         try:
             paths = sample_songs.prepare_samples(destination)
         except OSError as error:
             self.toast.show_message(f'Could not prepare sample songs: {error}')
             return
-        self.settings.setValue('recent_files', paths)
+        self.settings.setValue('recent_files', [stored_recent_path(Path(path)) for path in paths])
 
     def remember(self, path):
         paths = self.settings.value('recent_files', [], type=list)
-        value = str(path.resolve())
+        value = stored_recent_path(path)
         self.settings.setValue('recent_files', [value] + [p for p in paths if p != value][:9])
         self.refresh_recents()
 
     def remove_recent(self, filename: str) -> None:
         paths = self.settings.value('recent_files', [], type=list)
-        self.settings.setValue('recent_files', [path for path in paths if path != filename])
+        self.settings.setValue('recent_files', [path for path in paths if recent_file_path(path) != filename])
         self.refresh_recents()
         self.toast.show_message('Removed from recent songs')
 
     def refresh_recents(self):
         self.settings.sync()
-        self.start_page.set_recent_files(self.settings.value('recent_files', [], type=list))
+        self.start_page.set_recent_files([recent_file_path(path) for path in
+                                         self.settings.value('recent_files', [], type=list)])
 
     def close_active_session(self):
         session = self.active_session()

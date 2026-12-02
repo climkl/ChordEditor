@@ -31,7 +31,7 @@ class ThemeTests(unittest.TestCase):
         self.window = self.make_window()
 
     def make_window(self):
-        with patch("chord_editor.ui.main_window.QSettings", return_value=self.settings):
+        with patch("chord_editor.ui.main_window.create_settings", return_value=self.settings):
             return MainWindow()
 
     def tearDown(self):

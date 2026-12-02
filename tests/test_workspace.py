@@ -39,7 +39,7 @@ class WorkspaceTests(unittest.TestCase):
                          return_value=self.settings_folder.name)
         location.start()
         self.addCleanup(location.stop)
-        with patch("chord_editor.ui.main_window.QSettings", return_value=settings):
+        with patch("chord_editor.ui.main_window.create_settings", return_value=settings):
             self.window = MainWindow()
 
     def tearDown(self):
@@ -311,7 +311,7 @@ class WorkspaceTests(unittest.TestCase):
     def test_startup_keeps_missing_recent_entries(self):
         paths = ["unavailable-song.cho"]
         self.window.settings.setValue("recent_files", paths)
-        with patch("chord_editor.ui.main_window.QSettings", return_value=self.window.settings):
+        with patch("chord_editor.ui.main_window.create_settings", return_value=self.window.settings):
             other = MainWindow()
         try:
             self.assertEqual(other.start_page.recent_list.count(), 1)
@@ -339,7 +339,7 @@ class WorkspaceTests(unittest.TestCase):
 
     def test_startup_preserves_explicitly_empty_recents(self):
         self.window.settings.setValue("recent_files", [])
-        with patch("chord_editor.ui.main_window.QSettings", return_value=self.window.settings), \
+        with patch("chord_editor.ui.main_window.create_settings", return_value=self.window.settings), \
                 patch("chord_editor.ui.main_window.sample_songs.prepare_samples") as prepare:
             other = MainWindow()
         try:

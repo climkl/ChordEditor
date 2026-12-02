@@ -2,9 +2,10 @@
 
 import re
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
+from chord_editor.settings import create_settings
 
 
 # Stable color keys are shared by stylesheets and custom-painted controls.
@@ -64,7 +65,7 @@ def theme_color(light_color: str) -> QColor:
 
 def apply_theme(app: QApplication, dark: bool | None = None) -> None:
     if dark is None:
-        dark = QSettings().value("appearance/darkMode", False, type=bool)
+        dark = create_settings().value("appearance/darkMode", False, type=bool)
     app.setProperty("darkMode", dark)
     app.styleHints().setColorScheme(Qt.ColorScheme.Dark if dark else Qt.ColorScheme.Light)
     if app.style().objectName().lower() != "fusion":

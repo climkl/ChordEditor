@@ -2,7 +2,7 @@
 
 import sys
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from chord_editor.ui.main_window import MainWindow
 
@@ -12,6 +12,10 @@ def main() -> int:
     app.setOrganizationName("ChordEditor")
     app.setApplicationName("ChordEditor")
     app.setApplicationDisplayName("Chord Editor")
-    window = MainWindow()
+    try:
+        window = MainWindow()
+    except OSError as error:
+        QMessageBox.critical(None, "Could not load settings", str(error))
+        return 1
     window.show()
     return app.exec()
