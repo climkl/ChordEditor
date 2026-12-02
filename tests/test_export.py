@@ -65,6 +65,32 @@ class ExportTests(unittest.TestCase):
             for x, symbol in row.chords:
                 self.assertLessEqual(x + layout.metrics["chord"].horizontalAdvance(symbol), layout.column_width + 0.1)
 
+    def test_chord_only_to_lyric_spacing_scales_and_follows_wrapping(self):
+        for scale in (60, 100, 180):
+            for lyrics in ("Sing together", "[C]Sing to[G]gether"):
+                with self.subTest(scale=scale, lyrics=lyrics):
+                    song = chordpro.loads("{comment: Ending}\n" + "[F#m7/C#]" * 40 + "\n" + lyrics)
+                    original = chordpro.dumps(song)
+                    layout = PrintLayout(song, ExportOptions(columns=2, scale=scale))
+                    rows = [row for page in layout.pages for _, _, row in page if row.kind == "lyric"]
+                    instrumental = [row for row in rows if not row.text]
+                    self.assertGreater(len(instrumental), 1)
+                    normal_height = layout.line_height("chord") + 2
+                    self.assertTrue(all(row.height == normal_height for row in instrumental[:-1]))
+                    self.assertAlmostEqual(instrumental[-1].height, normal_height + 12 * scale / 100)
+                    self.assertEqual(chordpro.dumps(song), original)
+                    plain = PrintLayout(song, ExportOptions(include_chords=False, scale=scale))
+                    self.assertTrue(all(row.text for page in plain.pages for _, _, row in page
+                                        if row.kind == "lyric"))
+
+    def test_chord_only_spacing_requires_direct_lyrics_in_same_section(self):
+        for following in ("", "\nSing", "[G]\nSing", "{ci: Softly}\nSing",
+                          "{comment: Verse}\nSing", "{end_of_verse}\nSing"):
+            with self.subTest(following=following):
+                layout = PrintLayout(chordpro.loads("{comment: Intro}\n[C]\n" + following), ExportOptions())
+                first = next(row for page in layout.pages for _, _, row in page if row.chords)
+                self.assertEqual(first.height, layout.line_height("chord") + 2)
+
     def test_include_key_controls_preview_and_pdf_without_changing_song(self):
         song = self.song(1)
         original_source = chordpro.dumps(song)

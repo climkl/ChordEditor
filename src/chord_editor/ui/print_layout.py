@@ -213,9 +213,16 @@ class PrintLayout:
             if block.header_index is not None:
                 for name in self.wrap_text(block.name, self.column_width, "section"):
                     rows.append(PrintRow(name, "section", self.line_height("section") + 5, []))
-            for _, line in block.rows:
+            for position, (index, line) in enumerate(block.rows):
                 if isinstance(line, LyricLine):
-                    rows.extend(self.lyric_rows(line))
+                    line_rows = self.lyric_rows(line)
+                    if line.is_chord_only and line_rows and position + 1 < len(block.rows):
+                        next_index, next_line = block.rows[position + 1]
+                        if (next_index == index + 1 and isinstance(next_line, LyricLine)
+                                and next_line.text.strip() and not next_line.is_chord_only):
+                            # Separate instrumental chords from the following sung phrase.
+                            line_rows[-1].height += 12 * self.options.scale / 100
+                    rows.extend(line_rows)
                 elif isinstance(line, Directive):
                     parts = directive_parts(line.source)
                     if parts and parts[0] in ("comment_italic", "ci"):
