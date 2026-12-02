@@ -23,6 +23,13 @@ When building an executable from an editable install, run
 `.\.venv\Scripts\python -m pip install .` first so `--collect-data chord_editor`
 can include the packaged samples.
 
+## Appearance
+
+Click the moon icon beside About in the top navigation bar to enable dark mode.
+In dark mode, click the sun icon to return to light mode. The choice is remembered
+between launches and applies to Home, open song tabs, source editing, and dialogs.
+PDF previews and exported PDFs retain their white paper background.
+
 ## Fullscreen
 
 Double-click empty space in the top navigation bar or press **F11** to toggle

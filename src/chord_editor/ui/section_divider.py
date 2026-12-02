@@ -1,10 +1,11 @@
 """Section insertion controls and hold-to-drag section dividers."""
 
 from PySide6.QtCore import QPoint, QSize, QTimer, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QPainter, QPen
 from PySide6.QtWidgets import QToolButton, QWidget
 
 from chord_editor.ui.icons import toolbar_icon
+from chord_editor.ui.theme import theme_color
 
 
 class SectionDivider(QWidget):
@@ -46,12 +47,12 @@ class SectionDivider(QWidget):
         painter = QPainter(self)
         active = bool(self.name) and (self.hovered or self.dragging)
         if active:
-            painter.fillRect(self.rect(), QColor("#e6f1eb"))
-        painter.setPen(QPen(QColor("#8aaf9a" if active else "#dce4df"), 1))
+            painter.fillRect(self.rect(), theme_color("#e6f1eb"))
+        painter.setPen(QPen(theme_color("#8aaf9a" if active else "#dce4df"), 1))
         painter.drawLine(self.insert_width + 8, self.height() // 2, self.width(), self.height() // 2)
         if active:
             for x in (-6, 0, 6):
-                painter.setPen(QPen(QColor("#548369"), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                painter.setPen(QPen(theme_color("#548369"), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
                 painter.drawPoint(self.width() // 2 + x, self.height() // 2 - 3)
                 painter.drawPoint(self.width() // 2 + x, self.height() // 2 + 3)
         if self.dragging:
@@ -63,8 +64,8 @@ class SectionDivider(QWidget):
             text = painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, area.width())
             background = area.adjusted(0, 2, 0, -2)
             background.setWidth(painter.fontMetrics().horizontalAdvance(text) + 8)
-            painter.fillRect(background, QColor("#e6f1eb"))
-            painter.setPen(QColor("#356b55"))
+            painter.fillRect(background, theme_color("#e6f1eb"))
+            painter.setPen(theme_color("#356b55"))
             painter.drawText(area, Qt.AlignmentFlag.AlignVCenter, text)
 
     def mousePressEvent(self, event):

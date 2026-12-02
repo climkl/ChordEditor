@@ -1,11 +1,12 @@
 """An editable lyric line with a clickable, character-anchored chord lane."""
 
 from PySide6.QtCore import QTextBoundaryFinder, QEasingCurve, QPoint, Property, QPropertyAnimation, QRectF, QRegularExpression, Qt, Signal
-from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QRegularExpressionValidator, QTextLayout
+from PySide6.QtGui import QKeySequence, QPainter, QPen, QRegularExpressionValidator, QTextLayout
 from PySide6.QtWidgets import QLineEdit, QToolButton, QVBoxLayout, QWidget
 
 from chord_editor.domain.document import Chord, LyricLine
 from chord_editor.ui.chord_button import ChordButton
+from chord_editor.ui.theme import theme_color
 
 
 class InlineChordEdit(QLineEdit):
@@ -97,12 +98,12 @@ class AnchoredTextEdit(QLineEdit):
         width = max(1, self.anchor_x(span[1]) - x)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        color = QColor("#49ae7b")
+        color = theme_color("#49ae7b")
         color.setAlpha(65)
         painter.setBrush(color)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawRoundedRect(QRectF(x, 3, width, self.height() - 6), 2, 2)
-        painter.setPen(QPen(QColor("#238356"), 2))
+        painter.setPen(QPen(theme_color("#238356"), 2))
         painter.drawLine(int(x), 4, int(x), self.height() - 4)
 
     def keyPressEvent(self, event):
@@ -193,7 +194,7 @@ class ChordLane(QWidget):
         if self._markers and self.buttons:
             painter = QPainter(self)
             painter.setFont(self.buttons[0].font())
-            painter.setPen(QColor("#145b48"))
+            painter.setPen(theme_color("#145b48"))
             metrics = painter.fontMetrics()
             baseline = self.buttons[0].y() + (23 - metrics.height()) // 2 + metrics.ascent()
             for x, symbol in self._markers:
@@ -205,7 +206,7 @@ class ChordLane(QWidget):
             if button is not None:
                 painter = QPainter(self)
                 painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-                painter.setPen(QPen(QColor("#438d6a"), 1.5, Qt.PenStyle.DotLine))
+                painter.setPen(QPen(theme_color("#438d6a"), 1.5, Qt.PenStyle.DotLine))
                 span = self.editor.preview_span(self._hover_chord.offset)
                 if span is not None:
                     painter.drawLine(button.geometry().center().x(), button.geometry().bottom() + 1,
@@ -220,7 +221,7 @@ class ChordLane(QWidget):
             painter = QPainter(self)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             painter.setOpacity(self._reveal)
-            painter.setPen(QPen(QColor("#438d6a"), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.setPen(QPen(theme_color("#438d6a"), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             y = self.height() - 13
             painter.drawLine(x - 4, y, x + 4, y)
             painter.drawLine(x, y - 4, x, y + 4)

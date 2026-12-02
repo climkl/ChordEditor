@@ -51,9 +51,7 @@ class SongSheet(QWidget):
         self.chord_ghost = QLabel(self)
         self.chord_ghost.setTextFormat(Qt.TextFormat.RichText)
         self.chord_ghost.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.chord_ghost.setStyleSheet("color: #145b48; background: rgba(221, 241, 231, 210); "
-                                      "border: 1px dashed #438d6a; border-radius: 4px; "
-                                      "padding: 3px 8px; font-weight: bold;")
+        self.chord_ghost.setObjectName("chordGhost")
         self.chord_ghost.hide()
         self.chord_scroll_timer = QTimer(self)
         self.chord_scroll_timer.setInterval(35)
@@ -76,7 +74,7 @@ class SongSheet(QWidget):
         self.selection_origin = None
         self.selection_base = set()
         self.drop_indicator = QFrame(self)
-        self.drop_indicator.setStyleSheet("background: #438d6a; border: 0;")
+        self.drop_indicator.setObjectName("dropIndicator")
         self.drop_indicator.hide()
         self.setObjectName("songPage")
         outer = QVBoxLayout(self)

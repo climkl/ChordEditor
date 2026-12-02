@@ -1,21 +1,57 @@
 """Small vector-style toolbar icons drawn with Qt."""
 
 from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QIcon, QIconEngine, QPainter, QPainterPath, QPen, QPixmap
+
+
+from chord_editor.ui.theme import theme_color
 
 
 def code_icon() -> QIcon:
     return toolbar_icon("code")
 
 
+class ToolbarIconEngine(QIconEngine):
+    """Draw with current colors even for icons created before a theme switch."""
+
+    def __init__(self, name: str):
+        super().__init__()
+        self.name = name
+
+    def clone(self):
+        return ToolbarIconEngine(self.name)
+
+    def paint(self, painter, rect, mode, state):
+        painter.save()
+        if mode == QIcon.Mode.Disabled:
+            painter.setOpacity(0.4)
+        painter.drawPixmap(rect, _toolbar_pixmap(self.name))
+        painter.restore()
+
+    def pixmap(self, size, mode, state):
+        result = QPixmap(size)
+        result.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(result)
+        self.paint(painter, result.rect(), mode, state)
+        painter.end()
+        return result
+
+
 def toolbar_icon(name: str) -> QIcon:
+    return QIcon(ToolbarIconEngine(name))
+
+
+def _toolbar_pixmap(name: str) -> QPixmap:
     pixmap = QPixmap(48, 48)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setPen(QPen(QColor("#145b48"), 3.5, Qt.PenStyle.SolidLine,
+    painter.setPen(QPen(theme_color("#145b48"), 3.5, Qt.PenStyle.SolidLine,
                         Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
     paths = {
+        "moon": [],
+        "sun": [[(24, 4), (24, 8)], [(24, 40), (24, 44)], [(4, 24), (8, 24)], [(40, 24), (44, 24)],
+                [(10, 10), (13, 13)], [(35, 35), (38, 38)], [(10, 38), (13, 35)], [(35, 13), (38, 10)]],
         "code": [[(15, 14), (5, 24), (15, 34)], [(33, 14), (43, 24), (33, 34)], [(28, 10), (20, 38)]],
         "refresh": [[(31, 8), (39, 16), (39, 5)]],
         "enharmonic": [],
@@ -48,6 +84,14 @@ def toolbar_icon(name: str) -> QIcon:
     for path in paths[name]:
         for start, end in zip(path, path[1:]):
             painter.drawLine(QPointF(*start), QPointF(*end))
+    if name == "sun":
+        painter.drawEllipse(QPointF(24, 24), 10, 10)
+    if name == "moon":
+        moon = QPainterPath(QPointF(29, 6))
+        moon.cubicTo(4, 0, 0, 36, 22, 41)
+        moon.cubicTo(32, 44, 40, 37, 42, 29)
+        moon.cubicTo(25, 37, 17, 19, 29, 6)
+        painter.drawPath(moon)
     if name == "about":
         painter.drawEllipse(QPointF(24, 24), 19, 19)
     if name == "refresh":
@@ -61,4 +105,4 @@ def toolbar_icon(name: str) -> QIcon:
         flat.cubicTo(42, 27, 36, 15, 19, 26)
         painter.drawPath(flat)
     painter.end()
-    return QIcon(pixmap)
+    return pixmap

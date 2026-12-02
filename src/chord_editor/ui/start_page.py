@@ -3,7 +3,7 @@
 from PySide6.QtCore import QSize, Qt, Signal
 from pathlib import Path
 
-from PySide6.QtGui import QColor
+from chord_editor.ui.theme import theme_color
 
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QToolButton, QVBoxLayout, QWidget
 
@@ -25,11 +25,11 @@ class StartPage(QWidget):
         layout.addStretch()
         title = QLabel("ChordEditor")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title.setStyleSheet("font-size: 32px; font-weight: bold; color: #145b48;")
+        title.setObjectName("startTitle")
         layout.addWidget(title)
         subtitle = QLabel("Open a chord sheet or bring in lyrics to get started.")
         subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        subtitle.setStyleSheet("color: #667085; font-size: 15px; margin-bottom: 20px;")
+        subtitle.setObjectName("startSubtitle")
         layout.addWidget(subtitle)
         self.open_button = QPushButton("Open existing file\nChordPro · .cho / .chopro / .chordpro")
         self.import_button = QPushButton("Import document\nPDF, Text or Word · .pdf / .txt / .docx")
@@ -84,7 +84,7 @@ class StartPage(QWidget):
                 item.setToolTip(filename)
             else:
                 item.setText(f"{Path(filename).name} (missing)")
-                item.setForeground(QColor("#b42318"))
+                item.setForeground(theme_color("#b42318"))
                 item.setToolTip(f"File not found\n{filename}")
             self.recent_list.addItem(item)
         self.recent_list.setVisible(bool(paths))

@@ -16,7 +16,7 @@ class AboutDialog(QDialog):
         layout.setContentsMargins(24, 24, 24, 20)
         layout.setSpacing(12)
         title = QLabel("ChordEditor")
-        title.setStyleSheet("font-size: 24px; font-weight: bold; color: #145b48;")
+        title.setObjectName("aboutTitle")
         self.version_label = QLabel(f"Version {__version__}")
         self.version_label.setObjectName("appVersion")
         for label in (title, self.version_label,

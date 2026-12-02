@@ -1,14 +1,47 @@
-"""An explicit light theme, independent of the operating system's palette."""
+"""Shared light and dark colors for stylesheets and custom painting."""
 
-from PySide6.QtCore import Qt
+import re
+
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
 
-def apply_theme(app: QApplication) -> None:
-    # Native dark palettes otherwise leave white text on our light surfaces.
-    app.styleHints().setColorScheme(Qt.ColorScheme.Light)
-    app.setStyle("Fusion")
+# Keep the existing light colors as keys so stylesheet and painted details agree.
+DARK_COLORS = {
+    "#f3f4f6": "#171e26", "#182230": "#e5eaf0", "#ffffff": "#222c37",
+    "#667085": "#a4b0bf", "#145b48": "#82d9b3", "#e4e7ec": "#34424f",
+    "#98a2b3": "#718194", "#344054": "#111820", "#e9eeeb": "#1d2830",
+    "#d1dbd5": "#42534f", "#47564d": "#b8c9c0", "#f6faf8": "#2b3c36",
+    "#e2f3eb": "#29483b", "#b6dbca": "#466e5c", "#e0e7e2": "#3a4b43",
+    "#edf7f2": "#2b3c36", "#98b8ac": "#658f7e", "#d7ebe1": "#345a49",
+    "#aab3ad": "#718079", "#243c30": "#29483b", "#438d6a": "#82cfa5",
+    "#c7d0cb": "#4a5b52", "#26a6ba": "#5ac6d8", "#dce3df": "#3b4b43",
+    "#0d4637": "#a0e6c7", "#81958b": "#46594e", "#dfe5e1": "#111820",
+    "#cbd5ce": "#3a4b43", "#e5f1ea": "#29483b", "#fce8e6": "#512d30",
+    "#dba39d": "#a75f60", "#e1f0e8": "#29483b", "#92b9a5": "#658f7e",
+    "#a0afa5": "#8caa99", "#f6f8f7": "#24342e", "#963b32": "#ffb4ab",
+    "#fff0ed": "#42282c", "#edc0b9": "#965356", "#f4d0cb": "#65383b",
+    "#356b55": "#a0d8bb", "#cce8d9": "#345a49", "#548369": "#8cbb9f",
+    "#e6f1eb": "#29483b", "#8aaf9a": "#658f7e", "#dce4df": "#3b4b43",
+    "#49ae7b": "#82d9b3", "#238356": "#82d9b3", "#b42318": "#ffb4ab",
+}
+
+
+def theme_color(light_color: str) -> QColor:
+    """Resolve a painted color using the currently applied application theme."""
+    app = QApplication.instance()
+    dark = app is not None and app.property("darkMode") is True
+    return QColor(DARK_COLORS.get(light_color, light_color) if dark else light_color)
+
+
+def apply_theme(app: QApplication, dark: bool | None = None) -> None:
+    if dark is None:
+        dark = QSettings().value("appearance/darkMode", False, type=bool)
+    app.setProperty("darkMode", dark)
+    app.styleHints().setColorScheme(Qt.ColorScheme.Dark if dark else Qt.ColorScheme.Light)
+    if app.style().objectName().lower() != "fusion":
+        app.setStyle("Fusion")
     palette = QPalette()
     colors = {
         QPalette.ColorRole.Window: "#f3f4f6",
@@ -32,12 +65,16 @@ def apply_theme(app: QApplication) -> None:
         QPalette.ColorRole.Shadow: "#344054",
     }
     for role, value in colors.items():
-        palette.setColor(role, QColor(value))
+        palette.setColor(role, theme_color(value))
     for role in (QPalette.ColorRole.Text, QPalette.ColorRole.WindowText,
                  QPalette.ColorRole.ButtonText):
-        palette.setColor(QPalette.ColorGroup.Disabled, role, QColor("#667085"))
+        palette.setColor(QPalette.ColorGroup.Disabled, role, theme_color("#667085"))
+    if dark:
+        palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#171e26"))
+        palette.setColor(QPalette.ColorRole.ToolTipBase, QColor("#222c37"))
+        palette.setColor(QPalette.ColorRole.ToolTipText, QColor("#e5eaf0"))
     app.setPalette(palette)
-    app.setStyleSheet("""
+    stylesheet = """
         QWidget#workspaceNavigation { background: #e9eeeb; border-bottom: 1px solid #d1dbd5; }
         QTabBar#sessionTabs::tab { color: #47564d; background: #e9eeeb; height: 34px; padding: 0 12px; margin: 0; min-width: 120px; max-width: 220px; border: 1px solid transparent; border-radius: 5px; }
         QTabBar#sessionTabs::tab:selected { color: #145b48; background: #ffffff; }
@@ -157,4 +194,25 @@ def apply_theme(app: QApplication) -> None:
         QToolButton#sourceToggle:checked { background: #d7ebe1; border-color: #145b48; }
         QToolButton#sourceToggle:focus { border-color: #145b48; }
         QToolTip { color: #ffffff; background: #182230; border: 1px solid #344054; }
-    """)
+    """
+    stylesheet += """
+        QToolButton#themeToggle, QToolButton#aboutButton { background: transparent; border: 1px solid transparent; border-radius: 5px; }
+        QToolButton#themeToggle:hover, QToolButton#aboutButton:hover { background: #edf7f2; border-color: #b6dbca; }
+        QToolButton#themeToggle:focus { border-color: #145b48; }
+        QLabel#startTitle { font-size: 32px; font-weight: bold; color: #145b48; }
+        QLabel#aboutTitle { font-size: 24px; font-weight: bold; color: #145b48; }
+        QLabel#startSubtitle { color: #667085; font-size: 15px; margin-bottom: 20px; }
+        QLabel#chordGhost { color: #145b48; background: #e2f3eb; border: 1px dashed #438d6a; border-radius: 4px; padding: 3px 8px; font-weight: bold; }
+        QFrame#dropIndicator { background: #438d6a; border: 0; }
+    """
+    if dark:
+        stylesheet = re.sub(r"#[0-9a-fA-F]{6}", lambda match: DARK_COLORS.get(match[0], match[0]), stylesheet)
+        stylesheet += """
+            QLineEdit, QPlainTextEdit { selection-color: #171e26; }
+            QMenuBar::item:selected, QMenu::item:selected, QPushButton#exportPrimary { color: #171e26; }
+            QLabel#toast { color: #e5eaf0; }
+            QToolTip { color: #e5eaf0; background: #222c37; border-color: #42534f; }
+        """
+    app.setStyleSheet(stylesheet)
+    for widget in app.allWidgets():
+        widget.update()

@@ -5,7 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QSettings, QSignalBlocker, QSize, QStandardPaths, Qt
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
-    QFileDialog, QHBoxLayout, QMainWindow, QStackedWidget,
+    QApplication, QFileDialog, QHBoxLayout, QMainWindow, QStackedWidget,
     QTabBar, QToolButton, QVBoxLayout, QWidget, QMessageBox,
 )
 
@@ -17,6 +17,7 @@ from chord_editor.ui.start_page import StartPage
 from chord_editor.ui.session_tabs import SessionTabs
 from chord_editor.ui.navigation_guard import NavigationClickGuard
 from chord_editor.ui.about_dialog import AboutDialog
+from chord_editor.ui.theme import apply_theme
 from chord_editor.ui.toast import Toast
 
 
@@ -25,6 +26,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.resize(1080, 760)
         self.settings = QSettings()
+        apply_theme(QApplication.instance(), self.settings.value("appearance/darkMode", False, type=bool))
         self._state_before_fullscreen = Qt.WindowState.WindowNoState
         root = QWidget()
         layout = QVBoxLayout(root)
@@ -60,6 +62,15 @@ class MainWindow(QMainWindow):
         self.session_tabs.tabBarClicked.connect(self.activate_session)
         self.session_tabs.tabCloseRequested.connect(self.close_session)
         row.addWidget(self.session_tabs, 1)
+        self.theme_button = QToolButton()
+        self.theme_button.setObjectName('themeToggle')
+        self.theme_button.setIconSize(QSize(23, 23))
+        self.theme_button.setFixedSize(36, 36)
+        self.theme_button.setCheckable(True)
+        self.theme_button.setChecked(QApplication.instance().property("darkMode") is True)
+        self.theme_button.clicked.connect(self.toggle_theme)
+        self.update_theme_button()
+        row.addWidget(self.theme_button)
         self.about_button = QToolButton()
         self.about_button.setObjectName('aboutButton')
         self.about_button.setIcon(toolbar_icon('about'))
@@ -102,6 +113,19 @@ class MainWindow(QMainWindow):
         self.initialize_recents()
         self.refresh_recents()
         self.return_to_start()
+
+    def update_theme_button(self) -> None:
+        dark = self.theme_button.isChecked()
+        self.theme_button.setIcon(toolbar_icon("sun" if dark else "moon"))
+        label = "Switch to light mode" if dark else "Switch to dark mode"
+        self.theme_button.setToolTip(label)
+        self.theme_button.setAccessibleName(label)
+
+    def toggle_theme(self, dark: bool) -> None:
+        apply_theme(QApplication.instance(), dark)
+        self.settings.setValue("appearance/darkMode", dark)
+        self.update_theme_button()
+        self.refresh_recents()
 
     def toggle_fullscreen(self) -> None:
         if self.isFullScreen():
