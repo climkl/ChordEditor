@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
 
 from chord_editor.ui.icons import toolbar_icon
 from chord_editor.ui.hover_actions import HoverFrame
+from chord_editor.ui.file_drop_button import FileDropButton
 
 
 class RecentSongDelegate(QStyledItemDelegate):
@@ -22,6 +23,8 @@ class RecentSongDelegate(QStyledItemDelegate):
 class StartPage(QWidget):
     open_requested = Signal()
     import_requested = Signal()
+    open_file_dropped = Signal(str)
+    import_file_dropped = Signal(str)
     new_requested = Signal()
     recent_requested = Signal(str)
     remove_recent_requested = Signal(str)
@@ -41,8 +44,14 @@ class StartPage(QWidget):
         subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
         subtitle.setObjectName("startSubtitle")
         layout.addWidget(subtitle)
-        self.open_button = QPushButton("Open existing file\nChordPro · .cho / .chopro / .chordpro")
-        self.import_button = QPushButton("Import document\nPDF, Text or Word · .pdf / .txt / .docx")
+        self.open_button = FileDropButton(
+            "Open existing file\nChordPro · .cho / .chopro / .chordpro",
+            (".cho", ".chopro", ".chordpro"))
+        self.import_button = FileDropButton(
+            "Import document\nPDF, Text or Word · .pdf / .txt / .docx",
+            (".pdf", ".txt", ".docx"))
+        self.open_button.file_dropped.connect(self.open_file_dropped.emit)
+        self.import_button.file_dropped.connect(self.import_file_dropped.emit)
         for button, signal in ((self.open_button, self.open_requested),
                                (self.import_button, self.import_requested)):
             button.setMinimumSize(430, 80)

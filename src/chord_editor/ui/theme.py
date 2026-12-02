@@ -205,6 +205,7 @@ def apply_theme(app: QApplication, dark: bool | None = None) -> None:
             border: 1px solid #98b8ac; border-radius: 10px;
         }
         QPushButton#startChoice:hover { background: #edf7f2; border-color: #145b48; }
+        QPushButton#startChoice[fileDragActive="true"] { background: #edf7f2; border: 2px solid #145b48; }
         QPushButton#startChoice:pressed { background: #d7ebe1; }
         QPushButton#startChoice:focus { border: 2px solid #145b48; }
         QPushButton#startBlank { color: #145b48; background: transparent; }

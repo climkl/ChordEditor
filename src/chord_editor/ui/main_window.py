@@ -93,6 +93,8 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(root)
         self.start_page.open_requested.connect(self.open_song)
         self.start_page.import_requested.connect(self.import_text)
+        self.start_page.open_file_dropped.connect(lambda path: self.open_song(path=Path(path)))
+        self.start_page.import_file_dropped.connect(lambda path: self.import_text(path=Path(path)))
         self.start_page.new_requested.connect(self.new_song)
         self.start_page.refresh_requested.connect(self.refresh_recents)
         self.start_page.remove_recent_requested.connect(self.remove_recent)

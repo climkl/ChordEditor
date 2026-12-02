@@ -9,8 +9,8 @@ from zipfile import ZipFile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, QSettings, Qt
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtCore import QMimeData, QPoint, QPointF, QSettings, Qt, QUrl
+from PySide6.QtGui import QCloseEvent, QDragEnterEvent, QDragLeaveEvent, QDropEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QToolButton, QWidget
 
@@ -125,6 +125,87 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual(selected_font(reopened.song), "Noto Sans")
             self.assertEqual(ExportOptions.for_song(reopened.song).text_weight, "light")
             self.assertFalse(reopened.dirty)
+
+    def drop_files(self, button, urls):
+        mime = QMimeData()
+        mime.setUrls(urls)
+        enter = QDragEnterEvent(QPoint(10, 10), Qt.DropAction.CopyAction,
+                                mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        QApplication.sendEvent(button, enter)
+        drop = QDropEvent(QPointF(10, 10), Qt.DropAction.CopyAction,
+                          mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        if enter.isAccepted():
+            self.assertTrue(button.property("fileDragActive"))
+            QApplication.sendEvent(button, drop)
+            self.assertFalse(button.property("fileDragActive"))
+        return enter.isAccepted(), drop.isAccepted()
+
+    def test_home_file_drops_open_and_import_without_changing_dirty_session(self):
+        first = self.window.new_song()
+        before = chordpro.dumps(first.song)
+        self.window.return_to_start()
+        page = self.window.start_page
+        with tempfile.TemporaryDirectory() as folder:
+            song = Path(folder) / "song.CHO"
+            song.write_text("{title: Dropped song}\n[C]Hello", encoding="utf-8")
+            text = Path(folder) / "lyrics.txt"
+            text.write_text("Sing together", encoding="utf-8")
+            with patch.object(QFileDialog, "getOpenFileName") as picker:
+                self.assertEqual(self.drop_files(page.open_button, [QUrl.fromLocalFile(str(song))]), (True, True))
+                opened = self.window.active_session()
+                self.assertEqual(opened.path, song.resolve())
+                self.assertFalse(opened.dirty)
+                self.window.return_to_start()
+                self.assertEqual(self.drop_files(page.import_button, [QUrl.fromLocalFile(str(text))]), (True, True))
+                imported = self.window.active_session()
+                self.assertIsNone(imported.path)
+                self.assertTrue(imported.dirty)
+                self.assertIn("Sing together", chordpro.dumps(imported.song))
+                self.window.return_to_start()
+                self.drop_files(page.open_button, [QUrl.fromLocalFile(str(song))])
+                self.assertIs(self.window.active_session(), opened)
+                picker.assert_not_called()
+            self.assertEqual(len(self.window.sessions()), 3)
+            self.assertTrue(first.dirty)
+            self.assertEqual(chordpro.dumps(first.song), before)
+
+    def test_home_file_drops_reject_wrong_types_remote_urls_and_multiple_files(self):
+        page = self.window.start_page
+        with tempfile.TemporaryDirectory() as folder:
+            song = Path(folder) / "song.cho"
+            song.write_text("[C]Hello", encoding="utf-8")
+            text = Path(folder) / "lyrics.txt"
+            text.write_text("Hello", encoding="utf-8")
+            song_url, text_url = (QUrl.fromLocalFile(str(path)) for path in (song, text))
+            for button, urls in (
+                (page.open_button, [text_url]),
+                (page.import_button, [song_url]),
+                (page.open_button, [song_url, song_url]),
+                (page.open_button, [QUrl("https://example.com/song.cho")]),
+                (page.open_button, [QUrl.fromLocalFile(str(Path(folder) / "missing.cho"))]),
+                (page.open_button, [QUrl.fromLocalFile(folder)]),
+            ):
+                with self.subTest(urls=urls):
+                    self.assertEqual(self.drop_files(button, urls), (False, False))
+            self.assertEqual(len(self.window.sessions()), 0)
+
+    def test_home_import_drop_accepts_all_document_extensions_and_clears_highlight(self):
+        button = self.window.start_page.import_button
+        with tempfile.TemporaryDirectory() as folder:
+            for extension in (".PDF", ".txt", ".docx"):
+                path = Path(folder) / ("document" + extension)
+                path.touch()
+                with patch.object(self.window, "import_text") as importer:
+                    self.assertEqual(self.drop_files(button, [QUrl.fromLocalFile(str(path))]), (True, True))
+                    importer.assert_called_once_with(path=path)
+            mime = QMimeData()
+            mime.setUrls([QUrl.fromLocalFile(str(path))])
+            enter = QDragEnterEvent(QPoint(10, 10), Qt.DropAction.CopyAction,
+                                    mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            QApplication.sendEvent(button, enter)
+            self.assertTrue(button.property("fileDragActive"))
+            QApplication.sendEvent(button, QDragLeaveEvent())
+            self.assertFalse(button.property("fileDragActive"))
 
     def test_new_song_defaults_do_not_change_opened_song_preferences(self):
         sources = ["[C]Existing song"]
