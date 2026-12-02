@@ -132,7 +132,7 @@ def apply_theme(app: QApplication, dark: bool | None = None) -> None:
         QToolButton#editorTool:hover { background: #edf7f2; border-color: #b6dbca; }
         QToolButton#editorTool:pressed { background: #d7ebe1; }
         QListWidget#recentSongs { color: #182230; background: #ffffff; border: 1px solid #dce3df; border-radius: 5px; }
-        QListWidget#recentSongs::item { padding: 5px 10px; }
+        QListWidget#recentSongs::item { padding: 1px 4px; }
         QListWidget#recentSongs::item:selected { color: #145b48; background: #e2f3eb; }
         QLabel#recentHeading { color: #667085; }
         QLabel#exportHeading { color: #182230; font-size: 21px; font-weight: bold; }
