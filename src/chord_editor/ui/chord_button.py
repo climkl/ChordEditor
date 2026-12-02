@@ -43,9 +43,16 @@ class ChordButton(QPushButton):
         painter.setFont(self.font())
         painter.setPen(self.palette().buttonText().color())
         metrics = QFontMetricsF(self.font())
-        x = area.x() + (area.width() - chord_width(self.text(), self.font())) / 2
+        x = self.text_x()
         baseline = area.y() + (area.height() - metrics.height()) / 2 + metrics.ascent()
         draw_chord(painter, x, baseline, self.text())
+
+    def text_x(self) -> float:
+        """Text origin inside the padded hit target, also used for anchoring."""
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        area = self.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, option, self)
+        return area.x() + (area.width() - chord_width(self.text(), self.font())) / 2
 
     def enterEvent(self, event):
         self.hovered.emit(True)

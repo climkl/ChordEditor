@@ -59,7 +59,7 @@ class ChordTextTests(unittest.TestCase):
             layout = PrintLayout(session.song, ExportOptions())
             self.assertFalse(layout.page_image(0).isNull())
             symbols = [symbol for page in layout.pages for _, _, row in page for _, symbol in row.chords]
-            self.assertEqual(symbols, ["G(4)  F2", "Am7/C"])
+            self.assertEqual(symbols, ["G(4)", "F2", "Am7/C"])
             self.assertLess(chord_width("G(4)", layout.fonts["chord"]),
                             layout.metrics["chord"].horizontalAdvance("G(4)"))
             self.assertEqual(chordpro.loads(chordpro.dumps(session.song)), session.song)

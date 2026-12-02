@@ -662,13 +662,14 @@ class EditorTests(unittest.TestCase):
 
 
 
-    def test_existing_chord_hover_uses_saved_anchor_even_when_displaced(self):
+    def test_existing_chord_hover_uses_saved_anchor_when_beside_same_anchor_chord(self):
         self.window.load_document("[Cmaj7][D]Gloriaaaa")
         self.window.show()
         self.app.processEvents()
         row = self.window.findChild(LyricLineWidget)
         button = row.lane.buttons[1]
-        self.assertGreater(button.x(), row.editor.anchor_x(0))
+        self.assertGreater(button.x(), row.lane.buttons[0].geometry().right())
+        self.assertEqual(button.y(), row.lane.buttons[0].y())
         for x in (2, button.width() - 3):
             QTest.mouseMove(button, QPoint(x, 10))
             self.app.processEvents()

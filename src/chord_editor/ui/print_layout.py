@@ -1,12 +1,12 @@
 """One vector layout shared by export preview and PDF output."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import tempfile
 
 from PySide6.QtCore import QBuffer, QIODevice, QMarginsF, QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPageLayout, QPageSize, QPainter, QPdfWriter
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPageLayout, QPageSize, QPainter, QPdfWriter, QTextLayout
 from PySide6.QtPdf import QPdfDocument
 
 from chord_editor.domain.document import Directive, LyricLine, Song
@@ -45,6 +45,11 @@ class PrintRow:
     kind: str
     height: float
     chords: list[tuple[float, str]]
+    chord_levels: list[int] = field(default_factory=list)
+
+    @property
+    def extra_chord_levels(self) -> int:
+        return max(self.chord_levels, default=0)
 
 
 class PrintLayout:
@@ -166,22 +171,37 @@ class PrintLayout:
         ranges = [(start, end, end == len(line.text)) for start, end in self.text_ranges(line.text, self.column_width)]
         while ranges:
             start, end, include_tail = ranges.pop(0)
-            anchors = {}
+            anchors = []
             if self.options.include_chords:
                 for chord in line.chords:
                     if start <= chord.offset < end or include_tail and chord.offset == end:
-                        anchors.setdefault(chord.offset, []).append(chord.symbol)
+                        anchors.append(chord)
             chords = []
-            right = 0.0
+            leading_rows = []
+            last_right = 0.0
+            text_layout = QTextLayout(line.text[start:end], self.fonts["lyric"])
+            text_layout.beginLayout()
+            text_line = text_layout.createLine()
+            text_layout.endLayout()
             overflow = None
-            for offset, symbols in sorted(anchors.items()):
-                symbol = "  ".join(symbols)
-                x = max(right, self.metrics["lyric"].horizontalAdvance(line.text[start:offset]))
-                if x + chord_width(symbol, self.fonts["chord"]) > self.column_width and offset > start:
-                    overflow = offset
-                    break
+            for chord in sorted(anchors, key=lambda item: item.offset):
+                offset, symbol = chord.offset, chord.symbol
+                position = len(line.text[start:offset].encode("utf-16-le")) // 2
+                x = text_line.cursorToX(position)[0] if text_line.isValid() else 0.0
+                x = max(x, last_right)
+                width = chord_width(symbol, self.fonts["chord"])
+                if x + width > self.column_width:
+                    if offset > start:
+                        overflow = offset
+                        break
+                    if chords:
+                        # An unusually long same-anchor group continues on a
+                        # fresh row, keeping every symbol inside the column.
+                        leading_rows.append(PrintRow("", "lyric", self.line_height("chord") + 2, chords))
+                        chords = []
+                        x = 0.0
                 chords.append((x, symbol))
-                right = x + chord_width(symbol, self.fonts["chord"]) + 4
+                last_right = x + width + 4 * self.options.scale / 100
             if overflow is not None:
                 if overflow == end:
                     ranges[:0] = [(start, end, False), (end, end, True)]
@@ -193,6 +213,7 @@ class PrintLayout:
             height = self.lyric_baseline(bool(chords)) + self.metrics["lyric"].descent() + self.row_gap
             if not line.text and not chords:
                 height *= 0.55
+            rows.extend(leading_rows)
             rows.append(PrintRow(line.text[start:end], "lyric", height, chords))
         return rows
 
@@ -291,10 +312,12 @@ class PrintLayout:
             painter.setClipRect(QRectF(x, self.body_top, self.column_width, self.bottom - self.body_top))
             if row.chords:
                 painter.setFont(self.fonts["chord"])
-                for offset, symbol in row.chords:
-                    draw_chord(painter, x + offset, y + self.metrics["chord"].ascent(), symbol)
+                for index, (offset, symbol) in enumerate(row.chords):
+                    level = row.chord_levels[index] if row.chord_levels else 0
+                    draw_chord(painter, x + offset, y + level * self.line_height("chord") + self.metrics["chord"].ascent(), symbol)
             painter.setFont(self.fonts[row.kind])
             baseline = self.lyric_baseline(bool(row.chords)) if row.kind == "lyric" else self.metrics[row.kind].ascent()
+            baseline += row.extra_chord_levels * self.line_height("chord")
             painter.drawText(QPointF(x, y + baseline), row.text)
             painter.restore()
         if self.footer_lines:
