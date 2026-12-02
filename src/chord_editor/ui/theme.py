@@ -7,24 +7,50 @@ from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
 
-# Keep the existing light colors as keys so stylesheet and painted details agree.
+# Stable color keys are shared by stylesheets and custom-painted controls.
+# Reference swatches sampled from the supplied misty mountain palette.
+ICE_BLUE = "#e8f5fd"
+PALE_BLUE = "#cce1ef"
+MIST_BLUE = "#9bc0da"
+SKY_BLUE = "#689ec2"
+DEEP_BLUE = "#1b5b7e"
+
+LIGHT_COLORS = {
+    "#f3f4f6": "#f1f8fc", "#182230": "#203b4b", "#ffffff": "#ffffff",
+    "#667085": "#506d7e", "#145b48": DEEP_BLUE, "#e4e7ec": PALE_BLUE,
+    "#98a2b3": SKY_BLUE, "#344054": "#1b4056", "#e9eeeb": PALE_BLUE,
+    "#d1dbd5": MIST_BLUE, "#47564d": "#3e6177", "#f6faf8": ICE_BLUE,
+    "#e2f3eb": PALE_BLUE, "#b6dbca": MIST_BLUE, "#e0e7e2": "#bed6e6",
+    "#edf7f2": ICE_BLUE, "#98b8ac": SKY_BLUE, "#d7ebe1": MIST_BLUE,
+    "#aab3ad": "#8da6b5", "#243c30": DEEP_BLUE, "#438d6a": SKY_BLUE,
+    "#c7d0cb": PALE_BLUE, "#26a6ba": SKY_BLUE, "#dce3df": "#bed6e6",
+    "#0d4637": "#124762", "#81958b": "#7f9bab", "#dfe5e1": PALE_BLUE,
+    "#cbd5ce": MIST_BLUE, "#e5f1ea": "#dfedf6", "#fce8e6": "#fce8e6",
+    "#dba39d": "#dba39d", "#e1f0e8": "#dfedf6", "#92b9a5": MIST_BLUE,
+    "#a0afa5": SKY_BLUE, "#f6f8f7": ICE_BLUE, "#963b32": "#963b32",
+    "#fff0ed": "#fff0ed", "#edc0b9": "#edc0b9", "#f4d0cb": "#f4d0cb",
+    "#356b55": DEEP_BLUE, "#cce8d9": MIST_BLUE, "#548369": SKY_BLUE,
+    "#e6f1eb": ICE_BLUE, "#8aaf9a": SKY_BLUE, "#dce4df": "#bed6e6",
+    "#49ae7b": MIST_BLUE, "#238356": SKY_BLUE, "#b42318": "#b42318",
+}
+
 DARK_COLORS = {
-    "#f3f4f6": "#171e26", "#182230": "#e5eaf0", "#ffffff": "#222c37",
-    "#667085": "#a4b0bf", "#145b48": "#82d9b3", "#e4e7ec": "#34424f",
-    "#98a2b3": "#718194", "#344054": "#111820", "#e9eeeb": "#1d2830",
-    "#d1dbd5": "#42534f", "#47564d": "#b8c9c0", "#f6faf8": "#2b3c36",
-    "#e2f3eb": "#29483b", "#b6dbca": "#466e5c", "#e0e7e2": "#3a4b43",
-    "#edf7f2": "#2b3c36", "#98b8ac": "#658f7e", "#d7ebe1": "#345a49",
-    "#aab3ad": "#718079", "#243c30": "#29483b", "#438d6a": "#82cfa5",
-    "#c7d0cb": "#4a5b52", "#26a6ba": "#5ac6d8", "#dce3df": "#3b4b43",
-    "#0d4637": "#a0e6c7", "#81958b": "#46594e", "#dfe5e1": "#111820",
-    "#cbd5ce": "#3a4b43", "#e5f1ea": "#29483b", "#fce8e6": "#512d30",
-    "#dba39d": "#a75f60", "#e1f0e8": "#29483b", "#92b9a5": "#658f7e",
-    "#a0afa5": "#8caa99", "#f6f8f7": "#24342e", "#963b32": "#ffb4ab",
+    "#f3f4f6": "#1c2025", "#182230": "#e7edf2", "#ffffff": "#262d34",
+    "#667085": "#afbdc9", "#145b48": MIST_BLUE, "#e4e7ec": "#36414b",
+    "#98a2b3": SKY_BLUE, "#344054": "#14171b", "#e9eeeb": "#22282e",
+    "#d1dbd5": "#485661", "#47564d": PALE_BLUE, "#f6faf8": "#303c46",
+    "#e2f3eb": "#2b414f", "#b6dbca": SKY_BLUE, "#e0e7e2": "#3c4954",
+    "#edf7f2": "#303c46", "#98b8ac": SKY_BLUE, "#d7ebe1": "#385365",
+    "#aab3ad": "#768591", "#243c30": "#2b414f", "#438d6a": MIST_BLUE,
+    "#c7d0cb": "#485661", "#26a6ba": MIST_BLUE, "#dce3df": "#3c4954",
+    "#0d4637": PALE_BLUE, "#81958b": "#485661", "#dfe5e1": "#14171b",
+    "#cbd5ce": "#3c4954", "#e5f1ea": "#2b414f", "#fce8e6": "#512d30",
+    "#dba39d": "#a75f60", "#e1f0e8": "#2b414f", "#92b9a5": SKY_BLUE,
+    "#a0afa5": SKY_BLUE, "#f6f8f7": "#2a343d", "#963b32": "#ffb4ab",
     "#fff0ed": "#42282c", "#edc0b9": "#965356", "#f4d0cb": "#65383b",
-    "#356b55": "#a0d8bb", "#cce8d9": "#345a49", "#548369": "#8cbb9f",
-    "#e6f1eb": "#29483b", "#8aaf9a": "#658f7e", "#dce4df": "#3b4b43",
-    "#49ae7b": "#82d9b3", "#238356": "#82d9b3", "#b42318": "#ffb4ab",
+    "#356b55": MIST_BLUE, "#cce8d9": "#385365", "#548369": MIST_BLUE,
+    "#e6f1eb": "#303c46", "#8aaf9a": SKY_BLUE, "#dce4df": "#3c4954",
+    "#49ae7b": MIST_BLUE, "#238356": MIST_BLUE, "#b42318": "#ffb4ab",
 }
 
 
@@ -32,7 +58,8 @@ def theme_color(light_color: str) -> QColor:
     """Resolve a painted color using the currently applied application theme."""
     app = QApplication.instance()
     dark = app is not None and app.property("darkMode") is True
-    return QColor(DARK_COLORS.get(light_color, light_color) if dark else light_color)
+    colors = DARK_COLORS if dark else LIGHT_COLORS
+    return QColor(colors.get(light_color, light_color))
 
 
 def apply_theme(app: QApplication, dark: bool | None = None) -> None:
@@ -70,9 +97,9 @@ def apply_theme(app: QApplication, dark: bool | None = None) -> None:
                  QPalette.ColorRole.ButtonText):
         palette.setColor(QPalette.ColorGroup.Disabled, role, theme_color("#667085"))
     if dark:
-        palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#171e26"))
-        palette.setColor(QPalette.ColorRole.ToolTipBase, QColor("#222c37"))
-        palette.setColor(QPalette.ColorRole.ToolTipText, QColor("#e5eaf0"))
+        palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#1c2025"))
+        palette.setColor(QPalette.ColorRole.ToolTipBase, QColor("#262d34"))
+        palette.setColor(QPalette.ColorRole.ToolTipText, QColor("#e8f5fd"))
     app.setPalette(palette)
     stylesheet = """
         QWidget#workspaceNavigation { background: #e9eeeb; border-bottom: 1px solid #d1dbd5; }
@@ -207,13 +234,14 @@ def apply_theme(app: QApplication, dark: bool | None = None) -> None:
         QLabel#chordGhost { color: #145b48; background: #e2f3eb; border: 1px dashed #438d6a; border-radius: 4px; padding: 3px 8px; font-weight: bold; }
         QFrame#dropIndicator { background: #438d6a; border: 0; }
     """
+    colors = DARK_COLORS if dark else LIGHT_COLORS
+    stylesheet = re.sub(r"#[0-9a-fA-F]{6}", lambda match: colors.get(match[0], match[0]), stylesheet)
     if dark:
-        stylesheet = re.sub(r"#[0-9a-fA-F]{6}", lambda match: DARK_COLORS.get(match[0], match[0]), stylesheet)
         stylesheet += """
-            QLineEdit, QPlainTextEdit { selection-color: #171e26; }
-            QMenuBar::item:selected, QMenu::item:selected, QPushButton#exportPrimary { color: #171e26; }
-            QLabel#toast { color: #e5eaf0; }
-            QToolTip { color: #e5eaf0; background: #222c37; border-color: #42534f; }
+            QLineEdit, QPlainTextEdit { selection-color: #1c2025; }
+            QMenuBar::item:selected, QMenu::item:selected, QPushButton#exportPrimary { color: #1c2025; }
+            QLabel#toast { color: #e8f5fd; }
+            QToolTip { color: #e8f5fd; background: #262d34; border-color: #485661; }
         """
     app.setStyleSheet(stylesheet)
     for widget in app.allWidgets():
