@@ -9,6 +9,14 @@ class SessionTabs(QTabBar):
     padding = 10
     gap = 10
 
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._home_active = False
+
+    def set_home_active(self, active: bool) -> None:
+        self._home_active = active
+        self.update()
+
     def tabSizeHint(self, index):
         width = self.fontMetrics().horizontalAdvance(self.tabText(index))
         return QSize(min(260, max(110, width + 20 + self.gap + 2 * self.padding)), 36)
@@ -27,6 +35,8 @@ class SessionTabs(QTabBar):
         for index in range(self.count()):
             option = QStyleOptionTab()
             self.initStyleOption(option, index)
+            if self._home_active:
+                option.state &= ~(QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_HasFocus)
             self.style().drawControl(QStyle.ControlElement.CE_TabBarTabShape, option, painter, self)
             rect = self.tabRect(index)
             label = QRect(rect.left() + self.padding, rect.top(),

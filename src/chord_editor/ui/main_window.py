@@ -179,6 +179,7 @@ class MainWindow(QMainWindow):
         self.pages.setCurrentWidget(self.start_page)
         self.start_page.reset_selection()
         self.home_button.setChecked(True)
+        self.session_tabs.set_home_active(True)
         self.setWindowTitle('ChordEditor — Home')
 
     def activate_session(self, index):
@@ -191,6 +192,7 @@ class MainWindow(QMainWindow):
             self.navigation_guard.start()
         self.pages.setCurrentWidget(session)
         self.home_button.setChecked(False)
+        self.session_tabs.set_home_active(False)
         self.update_session_title(session)
 
     def update_session_title(self, session):
