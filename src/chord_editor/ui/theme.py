@@ -238,6 +238,7 @@ def apply_theme(app: QApplication, dark: bool | None = None) -> None:
     stylesheet = re.sub(r"#[0-9a-fA-F]{6}", lambda match: colors.get(match[0], match[0]), stylesheet)
     if dark:
         stylesheet += """
+            QTabBar#sessionTabs::tab:selected, QTabBar#sessionTabs::tab:selected:hover { background: #35414d; }
             QLineEdit, QPlainTextEdit { selection-color: #1c2025; }
             QMenuBar::item:selected, QMenu::item:selected, QPushButton#exportPrimary { color: #1c2025; }
             QLabel#toast { color: #e8f5fd; }
