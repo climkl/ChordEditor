@@ -176,9 +176,10 @@ class MainWindow(QMainWindow):
             getattr(session, method)(**kwargs)
 
     def return_to_start(self):
-        if self.pages.currentWidget() is not self.start_page:
-            self.navigation_guard.start()
+        changed_page = self.pages.currentWidget() is not self.start_page
         self.pages.setCurrentWidget(self.start_page)
+        if changed_page:
+            self.navigation_guard.start()
         self.start_page.reset_selection()
         self.home_button.setChecked(True)
         self.session_tabs.set_home_active(True)
@@ -190,9 +191,12 @@ class MainWindow(QMainWindow):
         session = self.session_tabs.tabData(index)
         if session is None:
             return
-        if self.pages.currentWidget() is self.start_page:
-            self.navigation_guard.start()
+        leaving_home = self.pages.currentWidget() is self.start_page
         self.pages.setCurrentWidget(session)
+        if leaving_home:
+            # Showing an editor can take time to lay out. Protect the full
+            # double-click interval after it appears, not while it loads.
+            self.navigation_guard.start()
         self.home_button.setChecked(False)
         self.session_tabs.set_home_active(False)
         self.update_session_title(session)

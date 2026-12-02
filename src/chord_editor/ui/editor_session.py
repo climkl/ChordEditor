@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from dataclasses import asdict
+import logging
 
 from PySide6.QtCore import QSignalBlocker, Signal, QTimer, Qt
 from PySide6.QtGui import QAction, QKeySequence
@@ -188,10 +189,13 @@ class EditorSession(QWidget):
 
     def change_key(self, checked=False):
         value = self.toolbar.key_field.text()
+        logging.getLogger(__name__).info("Applying key input %r (previous key %r)", value, song_key(self.song))
+        self.commit_inline_edits()
         if self.editor_views.currentIndex() == 1 and not self.apply_source():
             self.sync_key_display()
             return
         before = chordpro.dumps(self.song)
+        line_count = len(self.song.lines)
         try:
             set_song_key(self.song, value)
         except ValueError as error:
@@ -202,10 +206,17 @@ class EditorSession(QWidget):
             self.sync_key_display()
             return
         self.record_change()
-        self.render_song()
+        # Updating an existing directive doesn't affect the sheet. Avoid
+        # destroying its widgets from the key field's Enter/focus event.
+        if len(self.song.lines) == line_count:
+            self.sync_key_display()
+        else:
+            self.render_song()
         if self.editor_views.currentIndex() == 1:
             with QSignalBlocker(self.source):
                 self.source.setPlainText(chordpro.dumps(self.song))
+
+        logging.getLogger(__name__).info("Key input applied")
 
     def change_font(self, index):
         value = self.toolbar.font_selector.currentText()

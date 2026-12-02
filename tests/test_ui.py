@@ -293,6 +293,35 @@ class EditorTests(unittest.TestCase):
         self.window.source_toggle.click()
         self.assertEqual(self.window.toolbar.key_field.text(), "Am")
 
+    def test_enter_changes_g_flat_key_without_replacing_sheet_or_chords(self):
+        original = "{key: Gb}\n[Gb][Db]Glo[Bb]ria"
+        self.window.load_document(original)
+        other = EditorSession("{key: C}\n[C]Other")
+        self.addCleanup(other.deleteLater)
+        self.window.show()
+        self.window.activateWindow()
+        self.app.processEvents()
+        sheet = self.window.scroll.widget()
+        field = self.window.toolbar.key_field
+        QTest.mouseClick(field, Qt.MouseButton.LeftButton)
+        field.selectAll()
+        QTest.keyClicks(field, "E")
+        QTest.keyClick(field, Qt.Key.Key_Return)
+        self.app.processEvents()
+        self.assertEqual(chordpro.dumps(self.window.song), original.replace("Gb}", "E}"))
+        self.assertIs(self.window.scroll.widget(), sheet)
+        self.assertTrue(field.hasFocus())
+        self.assertEqual(len(self.window.history), 1)
+        self.assertTrue(self.window.dirty)
+        self.assertEqual(song_key(other.song), "C")
+        self.assertFalse(other.dirty)
+        self.window.undo()
+        self.assertEqual(chordpro.dumps(self.window.song), original)
+        self.window.redo()
+        self.assertEqual(song_key(self.window.song), "E")
+        self.window.source_toggle.click()
+        self.assertIn("{key: E}", self.window.source.toPlainText())
+
     def test_section_divider_requires_hold_and_targets_whole_section(self):
         original = "{comment: Verse}\n[G]First\n{comment: Chorus}\n[D]Again"
         self.window.load_document(original)

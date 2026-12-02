@@ -378,6 +378,37 @@ class WorkspaceTests(unittest.TestCase):
         QTest.mouseClick(self.window.start_page.new_button, Qt.MouseButton.LeftButton)
         self.assertEqual(self.window.session_tabs.count(), count + 1)
 
+    def test_recent_open_guards_clicks_after_slow_editor_layout(self):
+        self.window.show()
+        self.app.processEvents()
+        home = self.window.start_page
+        show_page = self.window.pages.setCurrentWidget
+
+        def slow_show(page):
+            show_page(page)
+            # Layout must not consume the interval protecting the new page.
+            QTest.qWait(self.app.doubleClickInterval() + 30)
+
+        with patch.object(self.window.pages, "setCurrentWidget", side_effect=slow_show):
+            row = home.recent_list.itemWidget(home.recent_list.item(0))
+            QTest.mouseClick(row, Qt.MouseButton.LeftButton,
+                             pos=QPoint(20, row.height() // 2))
+
+        session = self.window.active_session()
+        self.assertIsNotNone(session)
+        before = chordpro.dumps(session.song)
+        toggle = session.source_toggle
+        QTest.mouseDClick(toggle, Qt.MouseButton.LeftButton)
+        QTest.mouseRelease(toggle, Qt.MouseButton.LeftButton)
+        QTest.mouseClick(toggle, Qt.MouseButton.LeftButton)
+        self.assertFalse(toggle.isChecked())
+        self.assertFalse(session.dirty)
+        self.assertEqual(chordpro.dumps(session.song), before)
+
+        QTest.qWait(self.app.doubleClickInterval() + 30)
+        QTest.mouseClick(toggle, Qt.MouseButton.LeftButton)
+        self.assertTrue(toggle.isChecked())
+
     def test_import_opens_new_tab_and_keeps_dirty_existing_song(self):
         first = self.window.load_document("[G]First")
         first.add_line()
