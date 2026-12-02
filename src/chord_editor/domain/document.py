@@ -10,6 +10,14 @@ class Chord:
 
 
 @dataclass
+class BarMarker:
+    """A view of a bar marker stored in a lyric line's text."""
+
+    offset: int
+    symbol: str
+
+
+@dataclass
 class LyricLine:
     text: str = ""
     chords: list[Chord] = field(default_factory=list)
@@ -17,19 +25,24 @@ class LyricLine:
     @property
     def is_chord_only(self) -> bool:
         """Whitespace and bar markers carry no sung lyrics."""
-        return bool(self.chords) and not self.text.strip(" \t|:")
+        return bool(self.chords or self.text.strip()) and not self.text.strip(" \t|:")
 
     def chord_only_tokens(self) -> list[Chord | str]:
         """Read chords and bar markers in character-boundary order."""
+        return [item.symbol if isinstance(item, BarMarker) else item
+                for item in self.chord_only_items()]
+
+    def chord_only_items(self) -> list[Chord | BarMarker]:
+        """Include text offsets so bar markers can be edited in place."""
         anchors: dict[int, list[Chord]] = {}
         for chord in self.chords:
             anchors.setdefault(chord.offset, []).append(chord)
-        tokens: list[Chord | str] = []
+        tokens: list[Chord | BarMarker] = []
         marker = ""
         for offset in range(len(self.text) + 1):
             if offset in anchors or offset == len(self.text) or self.text[offset].isspace():
                 if marker:
-                    tokens.append(marker)
+                    tokens.append(BarMarker(offset - len(marker), marker))
                     marker = ""
                 tokens.extend(anchors.get(offset, []))
             if offset < len(self.text) and not self.text[offset].isspace():

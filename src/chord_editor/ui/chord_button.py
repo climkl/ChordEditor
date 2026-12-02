@@ -14,10 +14,11 @@ class ChordButton(QPushButton):
     drag_finished = Signal(QPoint)
     drag_cancelled = Signal()
 
-    def __init__(self, chord, parent):
+    def __init__(self, chord, parent, *, draggable: bool = True):
         super().__init__(chord.symbol, parent)
         self.setMouseTracking(True)
         self.chord = chord
+        self.draggable = draggable
         self.held = False
         self.dragging = False
         self.pointer = QPoint()
@@ -55,7 +56,7 @@ class ChordButton(QPushButton):
         super().leaveEvent(event)
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
+        if self.draggable and event.button() == Qt.MouseButton.LeftButton:
             self.held = True
             self.pointer = event.globalPosition().toPoint()
             self.timer.start()

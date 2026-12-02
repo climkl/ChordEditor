@@ -115,6 +115,100 @@ class ChordOnlyTests(unittest.TestCase):
         self.assertTrue(all(button.font() == row.lane.buttons[0].font() for button in row.lane.buttons))
         self.assertEqual(chordpro.loads(chordpro.dumps(self.window.song)), self.window.song)
 
+    def test_typed_bar_appends_after_same_boundary_chords_and_round_trips(self):
+        self.window.load_document("[C][G]")
+        lane = self.row().lane
+        lane.append_button.click()
+        QTest.keyClicks(lane.inline_editor, "|")
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Return)
+        self.assertEqual(chordpro.dumps(self.window.song), "[C][G]|")
+        self.assertEqual([symbol for _, symbol in lane._markers], ["|"])
+        lane.append_button.click()
+        QTest.keyClicks(lane.inline_editor, "Am")
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Return)
+        self.assertEqual(chordpro.dumps(self.window.song), "[C][G]|[Am]")
+        self.assertEqual(chordpro.loads(chordpro.dumps(self.window.song)), self.window.song)
+        self.window.undo()
+        self.window.undo()
+        self.assertEqual(chordpro.dumps(self.window.song), "[C][G]")
+        self.window.redo()
+        self.assertEqual(chordpro.dumps(self.window.song), "[C][G]|")
+
+    def test_typed_marker_before_and_replacing_same_boundary_chords(self):
+        self.window.load_document("[C][C][G]")
+        lane = self.row().lane
+        lane.edit_chord(lane.line.chords[1])
+        lane.inline_editor.setText(":|")
+        lane.finish_edit(True)
+        self.assertEqual(chordpro.dumps(self.window.song), "[C]:|[G]")
+        lane.edit_chord(None, 0)
+        lane.inline_editor.setText("||")
+        lane.finish_edit(True)
+        self.assertEqual(chordpro.dumps(self.window.song), "||[C]:|[G]")
+        self.assertEqual(lane.editor.text(), lane.line.text)
+        self.assertTrue(self.row().editor.isHidden())
+
+    def test_pending_marker_commits_on_save(self):
+        self.window.load_document("[C][G]")
+        lane = self.row().lane
+        lane.append_button.click()
+        lane.inline_editor.setText("|")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "bars.cho"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+                self.assertTrue(self.window.save_song())
+            self.assertEqual(path.read_text(encoding="utf-8"), "[C][G]|")
+        self.assertFalse(self.window.dirty)
+
+    def test_bar_buttons_edit_select_cancel_delete_and_undo(self):
+        original = "[C]|[G] :|"
+        self.window.load_document(original)
+        lane = self.row().lane
+        button = lane.marker_buttons[0]
+        self.assertEqual(button.objectName(), lane.buttons[0].objectName())
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        self.assertEqual(lane.inline_editor.selectedText(), "|")
+        self.assertEqual(lane.inline_editor.x(), button.x())
+        lane.inline_editor.setText("||")
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Escape)
+        self.assertEqual(chordpro.dumps(self.window.song), original)
+        QTest.mouseClick(lane.marker_buttons[0], Qt.MouseButton.LeftButton)
+        QTest.keyClicks(lane.inline_editor, "||")
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Return)
+        self.assertEqual(chordpro.dumps(self.window.song), "[C]||[G] :|")
+        self.assertEqual(self.row().line.chords, [Chord(0, "C"), Chord(2, "G")])
+        QTest.mouseClick(lane.marker_buttons[0], Qt.MouseButton.LeftButton)
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Backspace)
+        QTest.keyClick(lane.inline_editor, Qt.Key.Key_Return)
+        self.assertEqual(chordpro.dumps(self.window.song), "[C][G] :|")
+        self.window.undo()
+        self.assertEqual(chordpro.dumps(self.window.song), "[C]||[G] :|")
+        self.window.undo()
+        self.assertEqual(chordpro.dumps(self.window.song), original)
+
+    def test_marker_can_become_chord_without_reordering_neighbors(self):
+        self.window.load_document("[C]|[G][Am]")
+        lane = self.row().lane
+        lane.marker_buttons[0].click()
+        lane.inline_editor.setText("F")
+        self.window.change_view(1)
+        self.assertEqual(self.window.source.toPlainText(), "[C][F][G][Am]")
+        self.assertEqual(chordpro.loads(chordpro.dumps(self.window.song)), self.window.song)
+
+    def test_marker_only_line_stays_editable_after_last_chord_is_removed(self):
+        self.window.load_document("[C]|")
+        lane = self.row().lane
+        lane.buttons[0].click()
+        lane.inline_editor.clear()
+        lane.finish_edit(True)
+        self.assertTrue(self.row().line.is_chord_only)
+        self.assertTrue(self.row().editor.isHidden())
+        lane.marker_buttons[0].click()
+        lane.inline_editor.clear()
+        lane.finish_edit(True)
+        self.assertEqual(chordpro.dumps(self.window.song), "")
+        self.assertFalse(self.row().editor.isHidden())
+
     def test_chord_only_controls_align_with_row_handle_after_lyric_transitions(self):
         self.window.load_document("[A][E][B][E]")
         self.app.processEvents()

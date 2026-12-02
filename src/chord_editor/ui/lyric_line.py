@@ -1,10 +1,10 @@
 """An editable lyric line with a clickable, character-anchored chord lane."""
 
-from PySide6.QtCore import QTextBoundaryFinder, QEasingCurve, QPoint, Property, QPropertyAnimation, QRectF, QRegularExpression, Qt, Signal
+from PySide6.QtCore import QEvent, QTextBoundaryFinder, QEasingCurve, QPoint, Property, QPropertyAnimation, QRectF, QRegularExpression, Qt, Signal
 from PySide6.QtGui import QKeySequence, QPainter, QPen, QRegularExpressionValidator, QTextLayout
 from PySide6.QtWidgets import QLineEdit, QToolButton, QVBoxLayout, QWidget
 
-from chord_editor.domain.document import Chord, LyricLine
+from chord_editor.domain.document import BarMarker, Chord, LyricLine
 from chord_editor.ui.chord_button import ChordButton
 from chord_editor.ui.theme import theme_color
 
@@ -14,6 +14,23 @@ class InlineChordEdit(QLineEdit):
     cancelled = Signal()
     undo_requested = Signal()
     redo_requested = Signal()
+    navigation_requested = Signal(int, bool)
+
+    def event(self, event):
+        # QWidget consumes Tab for focus traversal before keyPressEvent.
+        if event.type() == QEvent.Type.KeyPress:
+            modifiers = event.modifiers()
+            if not modifiers & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier
+                                | Qt.KeyboardModifier.MetaModifier):
+                key = event.key()
+                if key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
+                    backwards = key == Qt.Key.Key_Backtab or bool(modifiers & Qt.KeyboardModifier.ShiftModifier)
+                    self.navigation_requested.emit(-1 if backwards else 1, True)
+                    return True
+                if key in (Qt.Key.Key_Left, Qt.Key.Key_Right) and not modifiers:
+                    self.navigation_requested.emit(-1 if key == Qt.Key.Key_Left else 1, False)
+                    return True
+        return super().event(event)
 
     def keyPressEvent(self, event):
         if event.matches(QKeySequence.StandardKey.Undo) and not self.isUndoAvailable():
@@ -129,6 +146,7 @@ class ChordLane(QWidget):
         self.line = line
         self.editor = editor
         self.buttons: list[ChordButton] = []
+        self.marker_buttons: list[ChordButton] = []
         self.inline_editor = None
         self._edited_chord = None
         self._sequence_end = 5
@@ -137,8 +155,9 @@ class ChordLane(QWidget):
         self.append_button.setObjectName("insertLine")
         self.append_button.setText("+")
         self.append_button.setFixedSize(22, 23)
-        self.append_button.setAccessibleName("Add another chord")
-        self.append_button.clicked.connect(lambda: self.edit_chord(None, len(self.line.text)))
+        self.append_button.setAccessibleName("Add another chord or bar marker")
+        self.append_button.setToolTip("Add a chord or type | for a bar marker")
+        self.append_button.clicked.connect(lambda: self.edit_chord(None, len(self.line.text), append=True))
         self.lyrics_button = QToolButton(self)
         self.lyrics_button.setObjectName("chordLyrics")
         self.lyrics_button.setText("+ lyrics")
@@ -191,15 +210,6 @@ class ChordLane(QWidget):
 
     def paintEvent(self, event):
         super().paintEvent(event)
-        if self._markers and self.buttons:
-            painter = QPainter(self)
-            painter.setFont(self.buttons[0].font())
-            painter.setPen(theme_color("#145b48"))
-            metrics = painter.fontMetrics()
-            baseline = self.buttons[0].y() + (23 - metrics.height()) // 2 + metrics.ascent()
-            for x, symbol in self._markers:
-                painter.drawText(x, baseline, symbol)
-            painter.end()
         if (not self.line.is_chord_only and self._hover_chord is not None
                 and not self._editing and self._drop_anchor is None):
             button = next((item for item in self.buttons if item.chord is self._hover_chord), None)
@@ -213,7 +223,7 @@ class ChordLane(QWidget):
                                      self.editor.anchor_x(span[0]), self.height() - 1)
                 painter.end()
 
-        if not self.line.chords and not self._editing and self._reveal > 0.01:
+        if not self.line.is_chord_only and not self.line.chords and not self._editing and self._reveal > 0.01:
             offset = self.editor.anchor_preview
             span = self.editor.preview_span(offset if offset is not None else 0)
             x = self.editor.anchor_x(span[0] if span else 0) + 5
@@ -257,22 +267,35 @@ class ChordLane(QWidget):
             self.buttons.append(button)
             last_right = x + width + 4
         self._markers = []
+        existing_markers = {(button.chord.offset, button.chord.symbol): button
+                            for button in self.marker_buttons}
+        self.marker_buttons = []
         if self.line.is_chord_only:
             by_chord = {id(button.chord): button for button in self.buttons}
             last_right = 5
-            for token in self.line.chord_only_tokens():
+            for token in self.line.chord_only_items():
                 if isinstance(token, Chord):
                     button = by_chord[id(token)]
                     button.move(last_right, chord_y)
                     last_right += button.width() + 8
                 else:
-                    self._markers.append((last_right, token))
-                    last_right += self.buttons[0].fontMetrics().horizontalAdvance(token) + 8
+                    button = existing_markers.pop((token.offset, token.symbol), None)
+                    if button is None:
+                        button = ChordButton(token, self, draggable=False)
+                        button.setObjectName("chord")
+                        button.setAccessibleName("Bar marker " + token.symbol)
+                        button.setToolTip("Click to edit bar marker · Clear and press Enter to remove")
+                        button.clicked.connect(lambda checked=False, item=token: self.edit_chord(item))
+                    button.setGeometry(last_right, chord_y, max(25, button.sizeHint().width()), 23)
+                    button.show()
+                    self.marker_buttons.append(button)
+                    self._markers.append((last_right, token.symbol))
+                    last_right += button.width() + 8
         self._sequence_end = last_right
         self.append_button.move(last_right + 2, chord_y)
         self.lyrics_button.move(last_right + 30, chord_y)
         self.sync_sequence_controls()
-        for button in existing.values():
+        for button in [*existing.values(), *existing_markers.values()]:
             button.hide()
             button.deleteLater()
         self.setMinimumWidth(max(320, last_right + (104 if self.line.is_chord_only else 0), metrics.horizontalAdvance(self.line.text) + 30))
@@ -297,12 +320,13 @@ class ChordLane(QWidget):
         self.editor.set_anchor_preview(None if self.line.is_chord_only else anchor)
         self.update()
 
-    def edit_chord(self, chord: Chord | None, offset: int = 0):
+    def edit_chord(self, chord: Chord | BarMarker | None, offset: int = 0, *, append: bool = False):
         if self._editing:
             self.finish_edit(True)
         self._editing = True
         self._edited_chord = chord
         self._edited_offset = chord.offset if chord else offset
+        self._append_entry = append
         self.sync_sequence_controls()
         self.editor.set_anchor_preview(None if self.line.is_chord_only else self._edited_offset)
         self.animation.stop()
@@ -310,12 +334,15 @@ class ChordLane(QWidget):
         field.setObjectName("inlineChordEditor")
         field.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         field.setValidator(QRegularExpressionValidator(QRegularExpression(r"[^\[\]{}\r\n]*"), field))
-        field.setPlaceholderText("Chord")
-        field.setAccessibleName("Chord symbol")
+        marker_entry = not self.line.text.strip(" \t|:")
+        field.setPlaceholderText("Chord or |" if marker_entry else "Chord")
+        field.setAccessibleName("Chord symbol or bar marker" if marker_entry else "Chord symbol")
         field.accepted.connect(lambda: self.finish_edit(True))
         field.cancelled.connect(lambda: self.finish_edit(False))
         field.undo_requested.connect(lambda: self.request_history(False))
         field.redo_requested.connect(lambda: self.request_history(True))
+        field.navigation_requested.connect(self.navigate_entry)
+        field.setToolTip("Tab: next word · Shift+Tab: previous word · Left/Right: previous/next character")
         self.inline_editor = field
         field.ensurePolished()
         field.textChanged.connect(self.position_inline_editor)
@@ -326,6 +353,29 @@ class ChordLane(QWidget):
         field.selectAll()
         self.update()
 
+    def navigate_entry(self, direction: int, by_word: bool):
+        text = self.line.text
+        offset = self._edited_offset
+        if by_word:
+            boundaries = [i for i, char in enumerate(text)
+                          if not char.isspace() and (i == 0 or text[i - 1].isspace())]
+            boundaries = sorted(set([0, *boundaries, len(text)]))
+        else:
+            # Move over visible characters together (e.g. a combining accent),
+            # converting Qt's UTF-16 positions to the model's Python offsets.
+            finder = QTextBoundaryFinder(QTextBoundaryFinder.BoundaryType.Grapheme, text)
+            encoded = text.encode("utf-16-le")
+            boundaries = [0]
+            while (end := finder.toNextBoundary()) != -1:
+                boundaries.append(len(encoded[:end * 2].decode("utf-16-le")))
+        candidates = [position for position in boundaries if (position - offset) * direction > 0]
+        if not candidates:
+            return
+        target = min(candidates) if direction > 0 else max(candidates)
+        self.finish_edit(True)
+        # Open a new draft, preserving any chords already at this boundary.
+        self.edit_chord(None, target)
+
     def position_inline_editor(self):
         field = self.inline_editor
         if field is None:
@@ -334,7 +384,8 @@ class ChordLane(QWidget):
             field.text() or field.placeholderText()) + 18))
         x = self.editor.anchor_x(self._edited_offset)
         if self.line.is_chord_only:
-            button = next((item for item in self.buttons if item.chord is self._edited_chord), None)
+            button = next((item for item in [*self.buttons, *self.marker_buttons]
+                           if item.chord is self._edited_chord), None)
             x = button.x() if button else self._sequence_end
         x = max(0, min(x, self.width() - width))
         y = (self.height() - 24) // 2 if self.line.is_chord_only else 0
@@ -363,7 +414,14 @@ class ChordLane(QWidget):
         if not commit:
             self.refresh()
             return
-        if chord:
+        if isinstance(chord, BarMarker):
+            if value != chord.symbol:
+                self.replace_bar_marker(chord, value)
+                changed = True
+        elif value and not value.strip("|:") and not self.line.text.strip(" \t|:"):
+            self.insert_bar_marker(value, chord)
+            changed = True
+        elif chord:
             if value and value != chord.symbol:
                 chord.symbol = value
                 changed = True
@@ -376,6 +434,35 @@ class ChordLane(QWidget):
         self.refresh()
         if changed:
             self.changed.emit()
+
+    def replace_bar_marker(self, marker: BarMarker, value: str):
+        start, end = marker.offset, marker.offset + len(marker.symbol)
+        text = value if not value.strip("|:") else ""
+        # Chords at the marker's start precede it; chords at its end follow it.
+        following = next((index for index, chord in enumerate(self.line.chords)
+                          if chord.offset == end), len(self.line.chords))
+        for chord in self.line.chords:
+            if chord.offset >= end:
+                chord.offset += len(text) - len(marker.symbol)
+        if value and not text:
+            self.line.chords.insert(following, Chord(start, value))
+        self.line.text = self.line.text[:start] + text + self.line.text[end:]
+        self.editor.setText(self.line.text)
+
+    def insert_bar_marker(self, marker: str, replaced: Chord | None):
+        """Store bar markers as text, keeping same-boundary chords in order."""
+        offset = self._edited_offset
+        before_marker = self._append_entry or replaced is not None
+        # A replacement splits the chords at this boundary at its own position.
+        for chord in self.line.chords:
+            if chord is replaced:
+                before_marker = False
+            elif chord.offset > offset or (chord.offset == offset and not before_marker):
+                chord.offset += len(marker)
+        if replaced is not None:
+            self.line.chords[:] = [chord for chord in self.line.chords if chord is not replaced]
+        self.line.text = self.line.text[:offset] + marker + self.line.text[offset:]
+        self.editor.setText(self.line.text)
 
     def show_drop_anchor(self, offset):
         self._hover_chord = None
@@ -392,7 +479,8 @@ class ChordLane(QWidget):
         if self.line.is_chord_only:
             if x >= self._sequence_end:
                 return len(self.line.text)
-            return min(self.buttons, key=lambda button: abs(button.x() - x)).chord.offset
+            return min([*self.buttons, *self.marker_buttons],
+                       key=lambda button: abs(button.x() - x)).chord.offset
         anchors = [start for start, _ in self.editor.visible_spans()] + [len(self.line.text)]
         return min(anchors, key=lambda index: abs(self.editor.anchor_x(index) - x))
 
@@ -411,7 +499,9 @@ class ChordLane(QWidget):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
-            self.edit_chord(None, self.anchor_at(event.position().x()))
+            x = event.position().x()
+            self.edit_chord(None, self.anchor_at(x),
+                            append=self.line.is_chord_only and x >= self._sequence_end)
 
 
 class LyricLineWidget(QWidget):
