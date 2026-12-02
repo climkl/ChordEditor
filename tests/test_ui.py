@@ -382,10 +382,33 @@ class EditorTests(unittest.TestCase):
         next_text_top = next_row.lyric.editor.mapToGlobal(QPoint()).y()
         self.assertGreater(plus_y, text_bottom)
         self.assertLess(plus_y, next_text_top)
+        self.assertLessEqual(abs(plus_y - (text_bottom + next_text_top) / 2), 1)
         row.add_button.click()
         self.assertEqual(chordpro.dumps(self.window.song), "{comment: Verse}\n[G]First\n\n[D]Second")
         self.window.undo()
         self.assertEqual(chordpro.dumps(self.window.song), "{comment: Verse}\n[G]First\n[D]Second")
+
+    def test_insertion_is_centered_between_visible_lines_after_resize(self):
+        for lyrics in ("We do\nBut do you", "[G]We do\n[D]But do you", "[G]\n[D]But do you"):
+            with self.subTest(lyrics=lyrics):
+                self.window.load_document("{comment: Verse}\n" + lyrics)
+                self.window.show()
+                for width in (700, 900):
+                    self.window.resize(width, 650)
+                    self.app.processEvents()
+                    sheet = self.window.scroll.widget()
+                    row, following = sheet.line_rows.values()
+                    row.position_insert_control(row.gutter.height() - 1)
+                    row.show_insert_controls(True)
+                    bottom = row.visible_line().mapToGlobal(row.visible_line().rect().bottomLeft()).y()
+                    top = following.visible_line().mapToGlobal(QPoint()).y()
+                    center = row.add_button.mapToGlobal(row.add_button.rect().center()).y()
+                    self.assertLessEqual(abs(center - (bottom + top) / 2), 1)
+                    self.assertTrue(row.gutter.rect().contains(row.add_button.geometry()))
+                QTest.mouseClick(row.add_button, Qt.MouseButton.LeftButton)
+                self.assertEqual(len(self.window.scroll.widget().line_rows), 3)
+                self.window.undo()
+                self.assertEqual(len(self.window.scroll.widget().line_rows), 2)
 
     def test_line_hover_minus_removes_only_its_line_and_supports_undo(self):
         original = "{comment: Verse}\n[G]First\n[D]Second"
