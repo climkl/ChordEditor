@@ -9,7 +9,7 @@ from chord_editor.domain.smart_apply import lyric_rows
 
 def section_menu(song: Song, source_index: int, parent=None) -> QMenu:
     menu = QMenu(parent)
-    destinations = menu.addMenu("Smart Copy To")
+    destinations = menu.addMenu("Smart Copy Section Chords To")
     blocks = section_blocks(song)
     source_has_chords = any(line.chords for _, line in lyric_rows(blocks[source_index]))
     for index, block in enumerate(blocks):

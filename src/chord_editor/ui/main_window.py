@@ -76,8 +76,8 @@ class MainWindow(QMainWindow):
         self.about_button.setIcon(toolbar_icon('about'))
         self.about_button.setIconSize(QSize(23, 23))
         self.about_button.setFixedSize(36, 36)
-        self.about_button.setToolTip('About ChordEditor')
-        self.about_button.setAccessibleName('About ChordEditor')
+        self.about_button.setToolTip('About Chord Editor')
+        self.about_button.setAccessibleName('About Chord Editor')
         self.about_button.clicked.connect(self.show_about)
         row.addWidget(self.about_button)
         self.about_dialog = None
@@ -180,7 +180,7 @@ class MainWindow(QMainWindow):
         self.start_page.reset_selection()
         self.home_button.setChecked(True)
         self.session_tabs.set_home_active(True)
-        self.setWindowTitle('ChordEditor — Home')
+        self.setWindowTitle('Chord Editor — Home')
 
     def activate_session(self, index):
         if index < 0:
@@ -203,7 +203,7 @@ class MainWindow(QMainWindow):
                 self.session_tabs.setTabText(index, label)
                 break
         if self.active_session() is session:
-            self.setWindowTitle(f'{label} — ChordEditor')
+            self.setWindowTitle(f'{label} — Chord Editor')
 
     def load_document(self, source, path=None, *, imported=False):
         if imported:

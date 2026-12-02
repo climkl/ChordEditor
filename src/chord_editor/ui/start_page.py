@@ -33,7 +33,7 @@ class StartPage(QWidget):
         layout.setContentsMargins(60, 50, 60, 50)
         layout.setSpacing(16)
         layout.addStretch()
-        title = QLabel("ChordEditor")
+        title = QLabel("Chord Editor")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title.setObjectName("startTitle")
         layout.addWidget(title)

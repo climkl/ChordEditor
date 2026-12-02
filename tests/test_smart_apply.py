@@ -169,7 +169,7 @@ class SmartApplyUiTests(unittest.TestCase):
                 QApplication.sendEvent(field, QContextMenuEvent(QContextMenuEvent.Reason.Mouse, point, field.mapToGlobal(point)))
             self.assertEqual(self.session.song.lines[3].chords, [Chord(0, "C"), Chord(5, "G")])
             self.session.undo()
-        self.assertEqual(captured, ["Smart Copy To", "Smart Copy To"])
+        self.assertEqual(captured, ["Smart Copy Section Chords To", "Smart Copy Section Chords To"])
 
     def test_dismiss_menu_leaves_song_unchanged(self):
         original = deepcopy(self.session.song)

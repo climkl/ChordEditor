@@ -11,6 +11,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setOrganizationName("ChordEditor")
     app.setApplicationName("ChordEditor")
+    app.setApplicationDisplayName("Chord Editor")
     window = MainWindow()
     window.show()
     return app.exec()
