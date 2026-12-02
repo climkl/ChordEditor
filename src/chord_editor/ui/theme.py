@@ -155,9 +155,11 @@ def apply_theme(app: QApplication, dark: bool | None = None) -> None:
         QLabel#footerCaption { color: #667085; font-size: 12px; }
         QLabel#performanceNote { color: #667085; font-size: 12px; font-style: italic; }
         QLabel#sourceError { color: #963b32; background: #fff0ed; padding: 10px 16px; border-top: 1px solid #edc0b9; }
-        QToolButton#removeItem { background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 0; }
-        QToolButton#removeItem:hover { background: #fce8e6; border-color: #dba39d; }
-        QToolButton#removeItem:pressed { background: #f4d0cb; }
+        QFrame#recentSongRow { background: transparent; border: 1px solid transparent; border-radius: 4px; }
+        QFrame#recentSongRow[remove_hover="true"] { background: #fce8e6; border-color: #dba39d; }
+        QToolButton#removeItem, QToolButton#removeRecent { background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 0; }
+        QToolButton#removeItem:hover, QToolButton#removeRecent:hover { background: #fce8e6; border-color: #dba39d; }
+        QToolButton#removeItem:pressed, QToolButton#removeRecent:pressed { background: #f4d0cb; }
         QToolButton#insertSection { color: #356b55; background: #f3f4f6; border: 1px solid transparent; border-radius: 4px; font-size: 11px; padding: 0 4px; }
         QToolButton#insertSection:hover { background: #e2f3eb; border-color: #b6dbca; }
         QToolButton#insertSection:pressed { background: #cce8d9; }

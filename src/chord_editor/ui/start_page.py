@@ -5,9 +5,18 @@ from pathlib import Path
 
 from chord_editor.ui.theme import theme_color
 
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget
 
 from chord_editor.ui.icons import toolbar_icon
+from chord_editor.ui.hover_actions import HoverFrame
+
+
+class RecentSongDelegate(QStyledItemDelegate):
+    """Let the row widget render its filename above the hover background."""
+
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+        option.text = ""
 
 
 class StartPage(QWidget):
@@ -15,6 +24,7 @@ class StartPage(QWidget):
     import_requested = Signal()
     new_requested = Signal()
     recent_requested = Signal(str)
+    remove_recent_requested = Signal(str)
     refresh_requested = Signal()
 
     def __init__(self):
@@ -64,6 +74,7 @@ class StartPage(QWidget):
         layout.addWidget(recent_header, alignment=Qt.AlignmentFlag.AlignHCenter)
         self.recent_list = QListWidget()
         self.recent_list.setObjectName("recentSongs")
+        self.recent_list.setItemDelegate(RecentSongDelegate(self.recent_list))
         self.recent_list.setFixedSize(430, 110)
         self.recent_list.itemClicked.connect(lambda item: self.recent_requested.emit(item.data(Qt.ItemDataRole.UserRole)))
         layout.addWidget(self.recent_list, alignment=Qt.AlignmentFlag.AlignHCenter)
@@ -87,4 +98,26 @@ class StartPage(QWidget):
                 item.setForeground(theme_color("#b42318"))
                 item.setToolTip(f"File not found\n{filename}")
             self.recent_list.addItem(item)
+            item.setSizeHint(QSize(0, 36))
+            row = HoverFrame("Remove from recent songs (keep file)")
+            row.setObjectName("recentSongRow")
+            row.setToolTip(item.toolTip())
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(10, 2, 4, 2)
+            label = QLabel(item.text())
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            policy = label.sizePolicy()
+            policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)
+            label.setSizePolicy(policy)
+            if not Path(filename).is_file():
+                label.setStyleSheet(f"color: {item.foreground().color().name()};")
+            row_layout.addWidget(label, 1)
+            remove_button = row.remove_button
+            remove_button.setObjectName("removeRecent")
+            remove_button.setAccessibleName(f"Remove {Path(filename).name} from recent songs")
+            remove_button.clicked.connect(
+                lambda checked=False, path=filename: self.remove_recent_requested.emit(path))
+            row_layout.addWidget(remove_button)
+            self.recent_list.setItemWidget(item, row)
         self.recent_list.setVisible(bool(paths))

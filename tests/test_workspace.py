@@ -12,7 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QPoint, QSettings, Qt
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QWidget
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QToolButton, QWidget
 
 from chord_editor.services import chordpro
 from chord_editor.domain.document import LyricLine
@@ -257,6 +257,56 @@ class WorkspaceTests(unittest.TestCase):
             self.assertNotIn("File not found", home.recent_list.item(1).toolTip())
             self.assertNotEqual(home.recent_list.item(1).foreground().color().name(), "#b42318")
             self.assertEqual(settings.value("recent_files", [], type=list), paths)
+
+    def test_minus_removes_recent_without_opening_deleting_or_closing_song(self):
+        paths = self.window.settings.value("recent_files", [], type=list)
+        filename = paths[0]
+        original = Path(filename).read_bytes()
+        session = self.window.open_song(path=Path(filename))
+        self.window.return_to_start()
+        self.window.show()
+        self.app.processEvents()
+        QTest.qWait(self.app.doubleClickInterval() + 30)
+        home = self.window.start_page
+        item = home.recent_list.item(0)
+        row = home.recent_list.itemWidget(item)
+        QTest.mouseMove(row, QPoint(20, row.height() // 2))
+        button = row.findChild(QToolButton, "removeRecent")
+        self.assertFalse(button.icon().isNull())
+        with patch.object(self.window, "open_song") as open_song:
+            QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+            open_song.assert_not_called()
+        self.assertEqual(Path(filename).read_bytes(), original)
+        self.assertIn(session, self.window.sessions())
+        self.assertIsNone(self.window.active_session())
+        expected = [path for path in paths if path != filename]
+        self.assertEqual(self.window.settings.value("recent_files", [], type=list), expected)
+        saved = QSettings(self.window.settings.fileName(), QSettings.Format.IniFormat)
+        self.assertEqual(saved.value("recent_files", [], type=list), expected)
+        self.assertEqual(home.recent_list.count(), len(expected))
+        if not expected:
+            self.assertTrue(home.recent_list.isHidden())
+        self.window.initialize_recents()
+        self.assertEqual(self.window.settings.value("recent_files", [], type=list), expected)
+
+    def test_recent_row_click_opens_song_and_missing_entry_can_be_removed(self):
+        self.window.show()
+        self.app.processEvents()
+        home = self.window.start_page
+        row = home.recent_list.itemWidget(home.recent_list.item(0))
+        QTest.mouseClick(row, Qt.MouseButton.LeftButton,
+                         pos=QPoint(20, row.height() // 2))
+        self.assertEqual(self.window.session_tabs.count(), 1)
+        self.window.return_to_start()
+        QTest.qWait(self.app.doubleClickInterval() + 30)
+        self.window.settings.setValue("recent_files", ["missing.cho", "other.cho"])
+        self.window.refresh_recents()
+        row = home.recent_list.itemWidget(home.recent_list.item(0))
+        QTest.mouseMove(row, QPoint(20, row.height() // 2))
+        button = row.findChild(QToolButton, "removeRecent")
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        self.assertEqual(self.window.settings.value("recent_files", [], type=list), ["other.cho"])
+        self.assertEqual(self.window.session_tabs.count(), 1)
 
     def test_startup_keeps_missing_recent_entries(self):
         paths = ["unavailable-song.cho"]

@@ -93,6 +93,7 @@ class MainWindow(QMainWindow):
         self.start_page.import_requested.connect(self.import_text)
         self.start_page.new_requested.connect(self.new_song)
         self.start_page.refresh_requested.connect(self.refresh_recents)
+        self.start_page.remove_recent_requested.connect(self.remove_recent)
         self.start_page.recent_requested.connect(lambda filename: self.open_song(path=Path(filename)))
         for label, shortcut, callback in (
             ('New song', QKeySequence.StandardKey.New, self.new_song),
@@ -286,6 +287,12 @@ class MainWindow(QMainWindow):
         value = str(path.resolve())
         self.settings.setValue('recent_files', [value] + [p for p in paths if p != value][:9])
         self.refresh_recents()
+
+    def remove_recent(self, filename: str) -> None:
+        paths = self.settings.value('recent_files', [], type=list)
+        self.settings.setValue('recent_files', [path for path in paths if path != filename])
+        self.refresh_recents()
+        self.toast.show_message('Removed from recent songs')
 
     def refresh_recents(self):
         self.settings.sync()
