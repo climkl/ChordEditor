@@ -38,6 +38,9 @@ Launch with `python -m chord_editor`. Run tests with
 `$env:QT_QPA_PLATFORM='offscreen'` in PowerShell when necessary.
 
 Verify anchor movement, multiple chords within a word, source round trips, and
-unsaved-change handling when changing editor behavior. Update the README when
-commands, supported syntax, or prototype limitations change. Never commit local
+unsaved-change handling when changing editor behavior. Only edit or overwrite
+`README.md` when the user explicitly requests a README change. Do not update it
+automatically when commands, supported syntax, features, or limitations change.
+Preserve existing README content unless the requested change calls for replacing it.
+Never commit local
 environments, generated PDFs, build output, or personal song libraries.
