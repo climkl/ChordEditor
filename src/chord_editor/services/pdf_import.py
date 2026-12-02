@@ -282,7 +282,7 @@ def _append_page(song: Song, rows: list[Row], *, first_page: bool,
             else:
                 song.lines.append(LyricLine("", [Chord(0, word.text) for word in chord_words]))
             if instruction:
-                song.lines.append(Directive(f"{{comment_italic: {instruction}}}"))
+                song.lines.append(LyricLine(instruction))
         elif collect_preamble:
             notes.append(row.text)
         else:

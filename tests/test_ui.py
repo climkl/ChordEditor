@@ -853,3 +853,27 @@ class EditorTests(unittest.TestCase):
         self.assertIn('{comment_italic: (To Ch.2)}', self.window.source.toPlainText())
         self.window.source_toggle.click()
         self.assertEqual(self.window.findChild(QLabel, 'performanceNote').text(), '(To Ch.2)')
+
+    def test_imported_instruction_as_normal_text_is_editable_and_undoable(self):
+        self.window.load_document('{comment: BRIDGE}\n[G]Original words\n(To Ch.2)')
+        self.window.show()
+        self.window.activateWindow()
+        self.app.processEvents()
+        widgets = self.window.findChildren(LyricLineWidget)
+        self.assertEqual(len(widgets), 2)
+        editor = widgets[1].editor
+        self.assertFalse(editor.isReadOnly())
+        editor.setFocus()
+        QTest.keyClick(editor, Qt.Key.Key_End)
+        QTest.keyClicks(editor, '!')
+        self.assertEqual(self.window.song.lines[2].text, '(To Ch.2)!')
+        QTest.keyClick(editor, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(self.window.song.lines[2].text, '(To Ch.2)')
+        layout = PrintLayout(self.window.song, ExportOptions())
+        notes = [row for page in layout.pages for _, _, row in page if row.text == '(To Ch.2)']
+        self.assertEqual(len(notes), 1)
+        self.assertEqual(notes[0].kind, 'lyric')
+        self.assertEqual(notes[0].chords, [])
+        source = chordpro.dumps(self.window.song)
+        self.assertNotIn('comment_italic', source)
+        self.assertEqual(chordpro.loads(source), self.window.song)

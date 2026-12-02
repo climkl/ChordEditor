@@ -273,7 +273,7 @@ class PdfImportTests(unittest.TestCase):
         self.assertEqual(block.name, 'Bridge')
         self.assertEqual([line for _, line in block.rows],
                          [LyricLine('Original words sing together', [Chord(0, 'G(4)'), Chord(9, 'F2'), Chord(20, 'C')]),
-                          Directive('{comment_italic: (To Ch.2)}')])
+                          LyricLine('(To Ch.2)')])
         self.assertFalse(any(isinstance(line, LyricLine) and not line.text and not line.chords for line in song.lines))
 
     def test_unpaired_annotated_chords_keep_symbols_and_instruction_separate(self):
@@ -283,7 +283,7 @@ class PdfImportTests(unittest.TestCase):
         block = section_blocks(song)[0]
         self.assertEqual([line for _, line in block.rows],
                          [LyricLine('', [Chord(0, 'C'), Chord(0, 'G/B')]),
-                          Directive('{comment_italic: (repeat 2x)}')])
+                          LyricLine('(repeat 2x)')])
 
     def test_unknown_or_incomplete_mixed_rows_remain_literal(self):
         for text in ['G mystery C (To Ch.2)', 'G F2 C (To Ch.2', '(To Ch.2)']:
