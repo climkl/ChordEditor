@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QPoint, QSettings, Qt
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QWidget
@@ -55,6 +55,42 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(self.window.about_dialog.version_label.text(), f"Version {__version__}")
         self.window.about_dialog.close()
         self.assertFalse(self.window.findChildren(QStatusBar))
+
+    def test_empty_navigation_double_click_toggles_fullscreen(self):
+        self.window.show()
+        self.app.processEvents()
+        navigation = self.window.findChild(QWidget, 'workspaceNavigation')
+        QTest.mouseDClick(navigation, Qt.MouseButton.LeftButton, pos=QPoint(2, 2))
+        self.assertTrue(self.window.isFullScreen())
+        QTest.mouseDClick(navigation, Qt.MouseButton.LeftButton, pos=QPoint(2, 2))
+        self.assertFalse(self.window.isFullScreen())
+
+    def test_empty_tab_space_toggles_but_song_tab_does_not(self):
+        session = self.window.load_document('[C]Hello')
+        self.window.show()
+        self.app.processEvents()
+        tabs = self.window.session_tabs
+        QTest.mouseDClick(tabs, Qt.MouseButton.LeftButton, pos=tabs.tabRect(0).center())
+        self.assertFalse(self.window.isFullScreen())
+        QTest.mouseDClick(tabs, Qt.MouseButton.LeftButton,
+                         pos=QPoint(tabs.width() - 2, tabs.height() // 2))
+        self.assertTrue(self.window.isFullScreen())
+        self.assertIs(self.window.active_session(), session)
+        self.assertFalse(session.dirty)
+
+    def test_fullscreen_shortcuts_restore_maximized_window(self):
+        self.window.showMaximized()
+        self.window.activateWindow()
+        self.app.processEvents()
+        QTest.keyClick(self.window, Qt.Key.Key_F11)
+        self.assertTrue(self.window.isFullScreen())
+        QTest.keyClick(self.window, Qt.Key.Key_F11)
+        self.assertFalse(self.window.isFullScreen())
+        self.assertTrue(self.window.isMaximized())
+        QTest.keyClick(self.window, Qt.Key.Key_F11)
+        QTest.keyClick(self.window, Qt.Key.Key_Escape)
+        self.assertFalse(self.window.isFullScreen())
+        self.assertTrue(self.window.isMaximized())
 
     def test_landing_buttons_show_distinct_pickers_and_cancel_leaves_home(self):
         with patch.object(QFileDialog, "getOpenFileName", return_value=("", "")) as picker:

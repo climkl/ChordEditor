@@ -12,6 +12,12 @@ python -m venv .venv
 .\.venv\Scripts\python -m chord_editor
 ```
 
+## Fullscreen
+
+Double-click empty space in the top navigation bar or press **F11** to toggle
+fullscreen. Press **Escape** to exit; an active chord entry or drag handles
+Escape first. Exiting fullscreen restores the previous window state.
+
 ## Chord extensions
 
 Enter chords normally, for example `G(4)`, `F2`, `Am7`, `Cmaj7`, or `Gsus`.

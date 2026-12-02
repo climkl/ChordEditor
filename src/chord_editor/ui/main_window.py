@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, QSignalBlocker, QSize, Qt
+from PySide6.QtCore import QEvent, QSettings, QSignalBlocker, QSize, Qt
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QMainWindow, QStackedWidget,
@@ -24,12 +24,15 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.resize(1080, 760)
         self.settings = QSettings()
+        self._state_before_fullscreen = Qt.WindowState.WindowNoState
         root = QWidget()
         layout = QVBoxLayout(root)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         navigation = QWidget()
         navigation.setObjectName('workspaceNavigation')
+        navigation.installEventFilter(self)
+        navigation.setToolTip('Double-click empty space to toggle fullscreen (F11)')
         row = QHBoxLayout(navigation)
         row.setContentsMargins(8, 8, 8, 8)
         row.setSpacing(8)
@@ -44,6 +47,7 @@ class MainWindow(QMainWindow):
         self.home_button.clicked.connect(self.return_to_start)
         row.addWidget(self.home_button)
         self.session_tabs = SessionTabs()
+        self.session_tabs.installEventFilter(self)
         self.session_tabs.setObjectName('sessionTabs')
         self.session_tabs.setTabsClosable(True)
         self.session_tabs.setMovable(True)
@@ -80,6 +84,7 @@ class MainWindow(QMainWindow):
         for label, shortcut, callback in (
             ('New song', QKeySequence.StandardKey.New, self.new_song),
             ('Home', QKeySequence('Alt+Home'), self.return_to_start),
+            ('Toggle fullscreen', QKeySequence('F11'), self.toggle_fullscreen),
             ('Open song', QKeySequence.StandardKey.Open, self.open_song),
             ('Close song', QKeySequence('Ctrl+W'), self.close_active_session),
             ('Save song', QKeySequence.StandardKey.Save, lambda: self.run_active('save_song')),
@@ -94,6 +99,32 @@ class MainWindow(QMainWindow):
             self.addAction(action)
         self.refresh_recents()
         self.return_to_start()
+
+    def toggle_fullscreen(self) -> None:
+        if self.isFullScreen():
+            self.setWindowState(self._state_before_fullscreen)
+        else:
+            self._state_before_fullscreen = self.windowState()
+            self.showFullScreen()
+
+    def eventFilter(self, watched, event):
+        if (event.type() == QEvent.Type.MouseButtonDblClick
+                and event.button() == Qt.MouseButton.LeftButton
+                and (watched.objectName() == 'workspaceNavigation'
+                     or (watched is self.session_tabs
+                         and self.session_tabs.tabAt(event.position().toPoint()) < 0))):
+            self.toggle_fullscreen()
+            event.accept()
+            return True
+        return super().eventFilter(watched, event)
+
+    def keyPressEvent(self, event):
+        # Let editors and active drags handle Escape first.
+        if event.key() == Qt.Key.Key_Escape and self.isFullScreen():
+            self.toggle_fullscreen()
+            event.accept()
+        else:
+            super().keyPressEvent(event)
 
     def show_about(self):
         if self.about_dialog is None:
