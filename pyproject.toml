@@ -19,4 +19,4 @@ where = ["src"]
 version = {attr = "chord_editor.__version__"}
 
 [tool.setuptools.package-data]
-chord_editor = ["assets/fonts/*/*.ttf", "assets/fonts/*/OFL.txt", "assets/fonts/sources.json", "assets/fonts/README.md"]
+chord_editor = ["assets/fonts/*/*.ttf", "assets/fonts/*/OFL.txt", "assets/fonts/sources.json", "assets/fonts/README.md", "assets/icons/*"]

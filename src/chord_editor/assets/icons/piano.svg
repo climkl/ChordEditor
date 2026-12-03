@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+  <rect x="20" y="44" width="216" height="168" rx="12"
+        fill="#ffffff" stroke="#202020" stroke-width="12"/>
+  <path d="M92 132v74m72-74v74" fill="none" stroke="#202020" stroke-width="8"/>
+  <g fill="#202020">
+    <rect x="76" y="44" width="32" height="100" rx="4"/>
+    <rect x="148" y="44" width="32" height="100" rx="4"/>
+  </g>
+</svg>
