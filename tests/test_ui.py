@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt
+from PySide6.QtCore import QElapsedTimer, QEvent, QMimeData, QPoint, QPointF, Qt
 from PySide6.QtGui import QEnterEvent, QContextMenuEvent, QDragEnterEvent, QDropEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QLineEdit, QFrame
@@ -22,6 +22,7 @@ from chord_editor.domain.metadata import song_key
 from chord_editor.domain.preferences import get_preference
 from chord_editor.ui.export_preview import ExportPreview
 from chord_editor.ui.print_layout import ExportOptions, PrintLayout
+from chord_editor.ui.section_divider import SectionDivider
 
 
 class EditorTests(unittest.TestCase):
@@ -41,6 +42,13 @@ class EditorTests(unittest.TestCase):
         self.window.dirty = False
         self.window.close()
         self.window.deleteLater()
+
+    def wait_for_section_drag(self, divider: SectionDivider) -> None:
+        elapsed = QElapsedTimer()
+        elapsed.start()
+        while not divider.dragging and elapsed.elapsed() < 2000:
+            QTest.qWait(10)
+        self.assertTrue(divider.dragging, "Section drag did not start within 2 seconds")
 
 
     def test_section_cards_can_be_renamed_and_undo_restores_header(self):
@@ -333,8 +341,9 @@ class EditorTests(unittest.TestCase):
         QTest.qWait(330)
         self.assertIsNone(sheet.moving_section)
         QTest.mousePress(divider, Qt.MouseButton.LeftButton)
-        QTest.qWait(330)
-        self.assertTrue(divider.dragging)
+        self.assertFalse(divider.dragging)
+        # Timer delivery can be delayed on CI; wait for the actual transition.
+        self.wait_for_section_drag(divider)
         self.assertEqual(sheet.moving_section, 2)
         first = sheet.section_dividers[0]
         target = divider.mapFromGlobal(first.mapToGlobal(first.rect().center()))
@@ -354,8 +363,7 @@ class EditorTests(unittest.TestCase):
         divider = sheet.section_dividers[2]
         QTest.mousePress(divider, Qt.MouseButton.LeftButton, pos=QPoint(30, 10))
         QTest.mouseMove(divider, QPoint(50, 10))
-        QTest.qWait(400)
-        self.assertTrue(divider.dragging)
+        self.wait_for_section_drag(divider)
         self.assertEqual(sheet.moving_section, 2)
         QTest.keyClick(divider, Qt.Key.Key_Escape)
         QTest.mouseRelease(divider, Qt.MouseButton.LeftButton)
@@ -604,8 +612,7 @@ class EditorTests(unittest.TestCase):
         sheet = self.window.scroll.widget()
         divider = sheet.section_dividers[2]
         QTest.mousePress(divider, Qt.MouseButton.LeftButton)
-        QTest.qWait(350)
-        self.assertTrue(divider.dragging)
+        self.wait_for_section_drag(divider)
         self.assertTrue(sheet.drop_indicator.isHidden())
         editor = sheet.line_rows[1].lyric.editor
         editor.setFocus()
