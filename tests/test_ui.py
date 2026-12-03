@@ -2,6 +2,7 @@
 
 import os
 import json
+from collections.abc import Callable
 import unittest
 from unittest.mock import patch
 
@@ -22,7 +23,6 @@ from chord_editor.domain.metadata import song_key
 from chord_editor.domain.preferences import get_preference
 from chord_editor.ui.export_preview import ExportPreview
 from chord_editor.ui.print_layout import ExportOptions, PrintLayout
-from chord_editor.ui.section_divider import SectionDivider
 
 
 class EditorTests(unittest.TestCase):
@@ -43,12 +43,12 @@ class EditorTests(unittest.TestCase):
         self.window.close()
         self.window.deleteLater()
 
-    def wait_for_section_drag(self, divider: SectionDivider) -> None:
+    def assert_eventually(self, condition: Callable[[], bool], message: str) -> None:
         elapsed = QElapsedTimer()
         elapsed.start()
-        while not divider.dragging and elapsed.elapsed() < 2000:
+        while not condition() and elapsed.elapsed() < 2000:
             QTest.qWait(10)
-        self.assertTrue(divider.dragging, "Section drag did not start within 2 seconds")
+        self.assertTrue(condition(), f"{message} (timeout: 2 seconds)")
 
 
     def test_section_cards_can_be_renamed_and_undo_restores_header(self):
@@ -125,7 +125,9 @@ class EditorTests(unittest.TestCase):
         QTest.keyClick(self.window.source, Qt.Key.Key_Return)
         QTest.keyClicks(self.window.source, "[G]Sing")
         cursor = self.window.source.textCursor().position()
-        QTest.qWait(260)
+        self.assertTrue(self.window.source_timer.isActive())
+        self.assert_eventually(lambda: chordpro.dumps(self.window.song) == "{key: G}\n[G]Sing",
+                               "Source edits did not automatically update the song")
         self.assertEqual(chordpro.dumps(self.window.song), "{key: G}\n[G]Sing")
         self.assertEqual(self.window.toolbar.key_field.text(), "G")
         self.assertEqual(self.window.source.textCursor().position(), cursor)
@@ -137,13 +139,15 @@ class EditorTests(unittest.TestCase):
         self.window.source_toggle.click()
         self.window.source.setPlainText("[G")
         with patch.object(QMessageBox, "warning") as warning:
-            QTest.qWait(260)
+            self.assert_eventually(lambda: not self.window.source_error.isHidden(),
+                                   "Malformed source did not produce an inline error")
         warning.assert_not_called()
         self.assertEqual(chordpro.dumps(self.window.song), "[C]Sing")
         self.assertFalse(self.window.source_error.isHidden())
         self.assertEqual(self.window.source.toPlainText(), "[G")
         self.window.source.setPlainText("[G]Sing")
-        QTest.qWait(260)
+        self.assert_eventually(lambda: chordpro.dumps(self.window.song) == "[G]Sing",
+                               "Corrected source did not automatically update the song")
         self.assertEqual(chordpro.dumps(self.window.song), "[G]Sing")
         self.assertTrue(self.window.source_error.isHidden())
 
@@ -183,7 +187,8 @@ class EditorTests(unittest.TestCase):
         row = self.window.findChild(LyricLineWidget)
         QTest.mouseMove(self.window, QPoint(2, 2))
         QTest.mouseMove(row.editor, QPoint(30, 12))
-        QTest.qWait(180)
+        self.assert_eventually(lambda: row.lane.get_reveal() > 0.9,
+                               "Hover did not reveal the chord lane")
         self.assertGreater(row.lane.get_reveal(), 0.9)
         self.assertEqual(row.lane.height(), 29)
         QTest.mouseClick(row.lane, Qt.MouseButton.LeftButton, pos=QPoint(row.editor.anchor_x(0), 10))
@@ -343,7 +348,7 @@ class EditorTests(unittest.TestCase):
         QTest.mousePress(divider, Qt.MouseButton.LeftButton)
         self.assertFalse(divider.dragging)
         # Timer delivery can be delayed on CI; wait for the actual transition.
-        self.wait_for_section_drag(divider)
+        self.assert_eventually(lambda: divider.dragging, "Section drag did not start")
         self.assertEqual(sheet.moving_section, 2)
         first = sheet.section_dividers[0]
         target = divider.mapFromGlobal(first.mapToGlobal(first.rect().center()))
@@ -363,7 +368,7 @@ class EditorTests(unittest.TestCase):
         divider = sheet.section_dividers[2]
         QTest.mousePress(divider, Qt.MouseButton.LeftButton, pos=QPoint(30, 10))
         QTest.mouseMove(divider, QPoint(50, 10))
-        self.wait_for_section_drag(divider)
+        self.assert_eventually(lambda: divider.dragging, "Section drag did not start")
         self.assertEqual(sheet.moving_section, 2)
         QTest.keyClick(divider, Qt.Key.Key_Escape)
         QTest.mouseRelease(divider, Qt.MouseButton.LeftButton)
@@ -612,7 +617,7 @@ class EditorTests(unittest.TestCase):
         sheet = self.window.scroll.widget()
         divider = sheet.section_dividers[2]
         QTest.mousePress(divider, Qt.MouseButton.LeftButton)
-        self.wait_for_section_drag(divider)
+        self.assert_eventually(lambda: divider.dragging, "Section drag did not start")
         self.assertTrue(sheet.drop_indicator.isHidden())
         editor = sheet.line_rows[1].lyric.editor
         editor.setFocus()
@@ -719,7 +724,7 @@ class EditorTests(unittest.TestCase):
         control.plus_button.click()
         self.assertEqual(song_key(self.window.song), "Db")
         self.window.toast.show_message("Saved", duration=50)
-        QTest.qWait(100)
+        self.assert_eventually(self.window.toast.isHidden, "Toast did not dismiss automatically")
         self.assertTrue(self.window.toast.isHidden())
 
     def test_inline_chord_edit_cancel_remove_and_undo(self):
@@ -829,7 +834,7 @@ class EditorTests(unittest.TestCase):
         target = sheet.line_rows[2].lyric
         button = source.lane.buttons[0]
         QTest.mousePress(button, Qt.MouseButton.LeftButton)
-        QTest.qWait(400)
+        self.assert_eventually(lambda: sheet.moving_chord is not None, "Chord drag did not start")
         self.assertIsNotNone(sheet.moving_chord)
         self.assertIsNone(source.lane.inline_editor)
         self.assertTrue(sheet.chord_ghost.isVisible())
@@ -885,7 +890,7 @@ class EditorTests(unittest.TestCase):
         lane = sheet.line_rows[0].lyric.lane
         button = lane.buttons[0]
         QTest.mousePress(button, Qt.MouseButton.LeftButton)
-        QTest.qWait(400)
+        self.assert_eventually(lambda: sheet.moving_chord is not None, "Chord drag did not start")
         self.assertIsNotNone(sheet.moving_chord)
         QTest.keyClick(button, Qt.Key.Key_Escape)
         QTest.mouseRelease(button, Qt.MouseButton.LeftButton)
