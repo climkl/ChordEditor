@@ -410,7 +410,9 @@ class WorkspaceTests(unittest.TestCase):
         paths = self.window.settings.value("recent_files", [], type=list)
         self.assertEqual([Path(p).name for p in paths], [p.name for p in sources])
         for source, filename in zip(sources, paths):
-            self.assertEqual(Path(filename).parent, Path(self.settings_folder.name) / "samples")
+            # Windows temporary paths may use an 8.3 alias such as RUNNER~1.
+            self.assertTrue(Path(filename).parent.samefile(
+                Path(self.settings_folder.name) / "samples"))
             self.assertEqual(Path(filename).read_bytes(), source.read_bytes())
         self.window.start_page.recent_list.itemClicked.emit(
             self.window.start_page.recent_list.item(0))
