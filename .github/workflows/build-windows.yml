@@ -36,7 +36,7 @@ jobs:
           python -m PyInstaller
           --noconfirm --clean --onefile --windowed
           --name ChordEditor
-          --icon src/chord_editor/assets/icons/piano.ico
+          --icon "$env:GITHUB_WORKSPACE/src/chord_editor/assets/icons/piano.ico"
           --collect-data chord_editor
           --distpath dist --workpath build --specpath build
           src/chord_editor/__main__.py
