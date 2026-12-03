@@ -1,0 +1,145 @@
+name: Promote builds to release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'New version tag (for example, v0.1.0 or v0.1.0-beta.1)'
+        required: true
+        type: string
+      windows_run_id:
+        description: 'Successful Windows build run ID (number in its Actions URL)'
+        required: true
+        type: string
+      macos_run_id:
+        description: 'Successful macOS build run ID (number in its Actions URL)'
+        required: true
+        type: string
+      prerelease:
+        description: Mark the draft as a prerelease
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  actions: read
+  contents: write
+
+# Serialize promotions so two runs cannot create the same release concurrently.
+concurrency:
+  group: promote-release
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # No build source or downloaded binary is executed during promotion.
+      - name: Validate build runs and version
+        id: validate
+        uses: actions/github-script@v7
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          WINDOWS_RUN_ID: ${{ inputs.windows_run_id }}
+          MACOS_RUN_ID: ${{ inputs.macos_run_id }}
+        with:
+          script: |
+            const repo = context.repo;
+            const tag = process.env.RELEASE_TAG;
+            if (!/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/.test(tag)) {
+              throw new Error('Use a version tag such as v0.1.0 or v0.1.0-beta.1.');
+            }
+            try {
+              await github.rest.git.getRef({ ...repo, ref: `tags/${tag}` });
+              throw new Error(`Tag ${tag} already exists. Choose a new version tag.`);
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+            // Also refuse an existing draft that has not created its tag yet.
+            const releases = await github.paginate(github.rest.repos.listReleases, {
+              ...repo, per_page: 100,
+            });
+            if (releases.some(release => release.tag_name === tag)) {
+              throw new Error(`A release for ${tag} already exists. Review it in Releases.`);
+            }
+            async function validateRun(id, workflowPath) {
+              if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
+                throw new Error('Build run IDs must be positive integer numbers from Actions URLs.');
+              }
+              const { data: run } = await github.rest.actions.getWorkflowRun({
+                ...repo, run_id: Number(id),
+              });
+              if (run.path !== workflowPath || run.event !== 'workflow_dispatch' ||
+                  run.head_repository?.full_name !== `${repo.owner}/${repo.repo}` ||
+                  run.status !== 'completed' || run.conclusion !== 'success') {
+                throw new Error(`Run ${id} must be a successful manual ${workflowPath} build in this repository.`);
+              }
+              return run;
+            }
+            const windows = await validateRun(process.env.WINDOWS_RUN_ID, '.github/workflows/build-windows.yml');
+            const macos = await validateRun(process.env.MACOS_RUN_ID, '.github/workflows/build-macos.yml');
+            if (windows.head_sha !== macos.head_sha) {
+              throw new Error('Windows and macOS builds must use the same commit.');
+            }
+            core.setOutput('sha', windows.head_sha);
+            core.info(`Promoting ${windows.head_sha} as ${tag}`);
+
+      - name: Download Windows executable
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.windows_run_id }}
+          name: ChordEditor-Windows-x64
+          path: release-assets/windows
+
+      - name: Download macOS Apple Silicon archive
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.macos_run_id }}
+          name: ChordEditor-macOS-arm64
+          path: release-assets/arm64
+
+      - name: Download macOS Intel archive
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.macos_run_id }}
+          name: ChordEditor-macOS-x64
+          path: release-assets/x64
+
+      - name: Create draft release with existing binaries
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          BUILD_SHA: ${{ steps.validate.outputs.sha }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          assets=(
+            release-assets/windows/ChordEditor.exe
+            release-assets/arm64/ChordEditor-macOS-arm64.zip
+            release-assets/x64/ChordEditor-macOS-x64.zip
+          )
+          for asset in "${assets[@]}"; do
+            if [[ ! -s "$asset" || -L "$asset" ]]; then
+              echo "Missing, empty, or invalid release asset: $asset" >&2
+              exit 1
+            fi
+          done
+          options=()
+          if [[ "$PRERELEASE" == 'true' ]]; then
+            options+=(--prerelease)
+          fi
+          release_url=$(gh release create "$RELEASE_TAG" "${assets[@]}" \
+            --target "$BUILD_SHA" --title "ChordEditor $RELEASE_TAG" \
+            --draft --generate-notes "${options[@]}")
+          {
+            printf '### Draft release created\n\n'
+            printf '[Review and publish the draft](%s)\n\n' "$release_url"
+            printf 'Version: `%s`\n\nCommit: `%s`\n\n' "$RELEASE_TAG" "$BUILD_SHA"
+            printf 'All three existing build artifacts are attached. Review the notes and assets before publishing.\n'
+          } >> "$GITHUB_STEP_SUMMARY"
