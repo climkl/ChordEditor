@@ -59,6 +59,13 @@ chords and key. Changing the key field alone does not transpose the chords.
 
 Enharmonic button is used to prefer flats or sharps for chords. E.g. Gb vs F#.
 
+### <u>Smart Copy</u>
+You can copy chords from one section to another. A helpful use case is to copy chords from verse 1 to the other verses. Naturally, it will not be 100% accurate, but it will save some time. After copying, you can simply drag the chords around to fine tune it. 
+
+To use smart copy, **right-click** anywhere in a blank space inside a section > Smart Copy Section Chords To > select the desired Verse.
+
+![SmartCopy](resources/smart-copy.png)
+
 ## Source Editing
 
 If you know what you are doing, and understand ChordPro markup syntax, you can use **Source** to edit the raw text file.
