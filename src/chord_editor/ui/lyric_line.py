@@ -284,7 +284,9 @@ class ChordLane(QWidget):
             button.ensurePolished()
             width = max(25, button.sizeHint().width())
             button.resize(width, 23)
-            x = round(self.editor.anchor_x(chord.offset) - button.text_x())
+            # The padded hit target can extend left of the first lyric anchor.
+            # Keep its full border inside the lane instead of clipping it.
+            x = max(0, round(self.editor.anchor_x(chord.offset) - button.text_x()))
             # Keep crowded chords beside each other. Their model offsets stay
             # unchanged; hover and drag feedback show the saved lyric anchor.
             if self.buttons:

@@ -29,7 +29,7 @@ class AlignmentTests(unittest.TestCase):
         old_style = self.app.styleSheet()
         self.addCleanup(self.app.setStyleSheet, old_style)
         apply_theme(self.app, dark=False)
-        for source in ("[E]End 2", "[Cmaj7][D]Glo[E]ria[F]aaa", "A[E]V fi café 😀[G] end"):
+        for source in ("[E]End 2", "[Cmaj7]How", "[Cmaj7][D]Glo[E]ria[F]aaa", "A[E]V fi café 😀[G] end"):
             with self.subTest(source=source):
                 song = chordpro.loads(source)
                 sheet = SongSheet(song)
@@ -42,11 +42,12 @@ class AlignmentTests(unittest.TestCase):
                         self.app.processEvents()
                         last_right = None
                         for button in row.lane.buttons:
-                            expected_x = round(row.editor.anchor_x(button.chord.offset) - button.text_x())
+                            expected_x = max(0, round(row.editor.anchor_x(button.chord.offset) - button.text_x()))
                             if last_right is not None:
                                 expected_x = max(expected_x, last_right)
                             self.assertEqual(button.x(), expected_x)
                             self.assertEqual(button.y(), 0)
+                            self.assertTrue(row.lane.rect().contains(button.geometry()))
                             self.assertLessEqual(button.geometry().bottom(), row.lane.height())
                             last_right = button.geometry().right() + 5
                         for i, first in enumerate(row.lane.buttons):

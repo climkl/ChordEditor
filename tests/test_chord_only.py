@@ -234,7 +234,9 @@ class ChordOnlyTests(unittest.TestCase):
         self.assertEqual(row.lane.height(), 29)
         self.assertEqual([button.y() for button in row.lane.buttons], [0, 0, 0, 0])
         first = row.lane.buttons[0]
-        self.assertAlmostEqual(first.x() + first.text_x(), row.editor.anchor_x(first.chord.offset), delta=0.5)
+        # At the left edge, keep the padded chord box inside the lane.
+        self.assertAlmostEqual(first.x() + first.text_x(),
+                               max(first.text_x(), row.editor.anchor_x(first.chord.offset)), delta=0.5)
         for first, second in zip(row.lane.buttons, row.lane.buttons[1:]):
             self.assertGreater(second.x(), first.geometry().right())
         row.editor.selectAll()
