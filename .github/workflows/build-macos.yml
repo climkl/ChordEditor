@@ -1,0 +1,70 @@
+name: Build macOS app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    name: Build macOS ${{ matrix.architecture }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            architecture: arm64
+          - runner: macos-15-intel
+            architecture: x64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.architecture }}
+
+      - name: Install app and build tools
+        run: python -m pip install . "pyinstaller==6.22.3"
+
+      - name: Run tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -v
+
+      # PyInstaller applies an ad-hoc signature; no Apple account is required.
+      - name: Build app bundle
+        run: >-
+          python -m PyInstaller
+          --noconfirm --clean --onedir --windowed
+          --name ChordEditor
+          --icon src/chord_editor/assets/icons/piano.icns
+          --collect-data chord_editor
+          --distpath dist --workpath build --specpath build
+          src/chord_editor/__main__.py
+
+      # Archive before uploading to preserve the bundle's symlinks and permissions.
+      - name: Package app for sharing
+        run: |
+          test -x dist/ChordEditor.app/Contents/MacOS/ChordEditor
+          plutil -lint dist/ChordEditor.app/Contents/Info.plist
+          ditto -c -k --sequesterRsrc --keepParent \
+            dist/ChordEditor.app dist/ChordEditor-macOS-${{ matrix.architecture }}.zip
+          unzip -t dist/ChordEditor-macOS-${{ matrix.architecture }}.zip
+
+      - name: Upload macOS download
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChordEditor-macOS-${{ matrix.architecture }}
+          path: dist/ChordEditor-macOS-${{ matrix.architecture }}.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
