@@ -15,10 +15,10 @@ jobs:
         shell: pwsh
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           architecture: x64
@@ -42,7 +42,7 @@ jobs:
           src/chord_editor/__main__.py
 
       - name: Upload Windows download
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ChordEditor-Windows-x64
           path: dist/ChordEditor.exe

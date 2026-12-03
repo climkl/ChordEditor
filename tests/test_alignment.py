@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QApplication
 from shiboken6 import delete
 
 from chord_editor.services import chordpro
+from chord_editor.domain.preferences import set_preference
 from chord_editor.ui.lyric_line import LyricLineWidget
 from chord_editor.ui.print_layout import ExportOptions, PrintLayout
 from chord_editor.ui.song_sheet import SongSheet
@@ -100,7 +101,10 @@ class AlignmentTests(unittest.TestCase):
                    (35, "Bb"), (37, "Bb2sus"), (37, "Bb")]
         line = LyricLine("The light from getting through? We do",
                          [Chord(offset, symbol) for offset, symbol in anchors])
-        layout = PrintLayout(Song([line]), ExportOptions(columns=2))
+        song = Song([line])
+        # Imported songs use this bundled font; system font widths vary by OS.
+        set_preference(song, "font", "Noto Sans")
+        layout = PrintLayout(song, ExportOptions(columns=2))
         rows = [row for page in layout.pages for _, _, row in page]
         self.assertEqual(len(rows), 1)
         self.assertEqual([symbol for _, symbol in rows[0].chords], [symbol for _, symbol in anchors])

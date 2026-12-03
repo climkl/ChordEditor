@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -460,6 +461,20 @@ class WorkspaceTests(unittest.TestCase):
         QTest.qWait(self.app.doubleClickInterval() + 30)
         QTest.mouseClick(self.window.start_page.new_button, Qt.MouseButton.LeftButton)
         self.assertEqual(self.window.session_tabs.count(), count + 1)
+
+    def test_navigation_guard_expires_without_processing_timer_events(self):
+        self.window.show()
+        self.app.processEvents()
+        session = self.window.load_document("[G]First")
+        toggle = session.source_toggle
+        with patch.object(QApplication, "doubleClickInterval", return_value=40):
+            self.window.navigation_guard.start()
+        QTest.mouseClick(toggle, Qt.MouseButton.LeftButton)
+        self.assertFalse(toggle.isChecked())
+        # Keep the GUI thread busy so no queued timeout can release the guard.
+        time.sleep(0.06)
+        QTest.mouseClick(toggle, Qt.MouseButton.LeftButton)
+        self.assertTrue(toggle.isChecked())
 
     def test_recent_open_guards_clicks_after_slow_editor_layout(self):
         self.window.show()

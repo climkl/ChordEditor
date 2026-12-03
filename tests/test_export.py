@@ -11,7 +11,7 @@ import pdfplumber
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtGui import QFont, QFontDatabase
+from PySide6.QtGui import QFont, QFontDatabase, QTextLayout
 from PySide6.QtCore import QSize
 from PySide6.QtPdf import QPdfDocument
 from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QLineEdit
@@ -140,7 +140,15 @@ class ExportTests(unittest.TestCase):
                 delete(document)
 
     def test_pdf_preserves_fractional_letter_spacing_and_chord_anchors(self):
-        layout = PrintLayout(chordpro.loads("[C]He [G]who was before"), ExportOptions())
+        self.check_pdf_spacing_and_anchors("System default")
+
+    def test_bundled_pdf_font_preserves_family_spacing_and_chord_anchors(self):
+        self.check_pdf_spacing_and_anchors("Lato")
+
+    def check_pdf_spacing_and_anchors(self, family):
+        song = chordpro.loads("[C]He [G]who was before")
+        set_preference(song, "font", family)
+        layout = PrintLayout(song, ExportOptions())
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "spacing.pdf"
             layout.export_pdf(path)
@@ -150,9 +158,17 @@ class ExportTests(unittest.TestCase):
                 lyric = [char for char in page.chars if abs(char["size"] - 11) < 0.01]
                 self.assertEqual(" ".join("".join(char["text"] for char in lyric).split()), "He who was before")
                 advance = lyric[1]["x0"] - lyric[0]["x0"]
-                self.assertAlmostEqual(advance, layout.metrics["lyric"].horizontalAdvance("H"), delta=0.02)
-                family_name = layout.fonts["lyric"].family().replace(" ", "").replace("-", "").lower()
-                self.assertTrue(all(family_name in char["fontname"].replace("-", "").lower() for char in lyric))
+                shaped = QTextLayout("He who was before", layout.fonts["lyric"])
+                shaped.beginLayout()
+                text_line = shaped.createLine()
+                shaped.endLayout()
+                # Include pair kerning, which differs between font families.
+                self.assertAlmostEqual(advance, text_line.cursorToX(1)[0] - text_line.cursorToX(0)[0], delta=0.02)
+                # A system UI font can have a different embedded PostScript name
+                # (notably on macOS). A bundled face has a stable PDF identity.
+                if family != "System default":
+                    family_name = family.replace(" ", "").replace("-", "").lower()
+                    self.assertTrue(all(family_name in char["fontname"].replace("-", "").lower() for char in lyric))
                 chords = [char for char in page.chars if abs(char["size"] - 10) < 0.01 and char["text"] in ("C", "G")]
                 self.assertEqual([char["text"] for char in chords], ["C", "G"])
                 # Synthetic bold can paint half a point either side of its origin.

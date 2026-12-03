@@ -24,10 +24,10 @@ jobs:
         shell: bash
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           architecture: ${{ matrix.architecture }}
@@ -61,7 +61,7 @@ jobs:
           unzip -t dist/ChordEditor-macOS-${{ matrix.architecture }}.zip
 
       - name: Upload macOS download
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ChordEditor-macOS-${{ matrix.architecture }}
           path: dist/ChordEditor-macOS-${{ matrix.architecture }}.zip
