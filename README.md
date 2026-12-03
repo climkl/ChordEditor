@@ -1,4 +1,4 @@
-# ChordEditor
+# Chord Editor
 
 A vibe-coded visual editor for Chord Pro format.
 
@@ -6,13 +6,15 @@ A vibe-coded visual editor for Chord Pro format.
 ## Import formats
 
 - **ChordPro (`.cho`, `.chopro`, `.chordpro`)** A markup format that can be used in other applications. Songs are saved in this format.
-- **Text (`.txt`)**
-- **Word (`.docx`)**
-- **PDF (`.pdf`):** A best effort at visually matching chord positions with lyrics, hence requires checking after import.
+- **Text (`.txt`)**: Import raw text lyrics, e.g. downloaded from CCLI lyrics.
+- **Word (`.docx`)**: Import text lyrics in documents.
+- **PDF (`.pdf`):** Imports lyrics and chords. A best effort at visually matching chord positions with lyrics, hence requires checking after import.
+
+Drag and drop into the import box works!
 
 ## Editing
 
-### Adding Sections
+### <u>Adding Sections</u>
 
 Click **Add section** at a section divider.  
 ![Add section button](resources/add-section.png)
@@ -20,7 +22,7 @@ Click **Add section** at a section divider.
 Hover over a section and click **Remove section** to remove its heading and contents.  
 ![Remove section button](resources/remove-section.png)
 
-### Adding Lyrics / Lines
+### <u>Adding Lyrics / Lines</u>
 
 Click the **+** in the left gutter to add a line, then type your lyrics.  
 ![Add lyric line button](resources/add-line.png)
@@ -31,7 +33,7 @@ Drag the handle beside a lyric line to move it.
 Hover over a line and click **Remove line**.  
 ![Remove line button](resources/remove-line.png)
 
-### Adding Chords
+### <u>Adding Chords</u>
 
 Click above the highlight character where you want the chord, type its name, and press **Enter**.  
 <img src="resources/add-chord.png" alt="Choose a chord position above the lyrics" width="90" height="74">
@@ -46,7 +48,7 @@ To make a chord-only line, add chords to a blank line without typing lyrics. Bar
 On hitting **enter**, it will automatically register as a chord-only line.  
 ![Chord-Line Bar](resources/chord-line-bar.png)  
 
-### Key and Transpose
+### <u>Key and Transpose</u>
 
 ![Key field and transpose controls](resources/key-tranpose.png)
 
